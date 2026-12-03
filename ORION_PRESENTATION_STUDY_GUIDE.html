@@ -497,10 +497,10 @@
         <tbody>
           <tr>
             <td><strong><bdi>HTTPX Scanner</bdi></strong><br><code>HttpxScanner</code></td>
-            <td>أخذ البصمة التقنية (<bdi>Tech Fingerprint</bdi>) للهدف.</td>
-            <td>تشغل أداة <bdi>httpx</bdi> أو مكتبة <bdi>HTTPX</bdi> لاستخراج <bdi>Status Code</bdi> وعنوان الصفحة و<bdi>Server Banner</bdi> والـ <bdi>CDN</bdi>.</td>
-            <td>كائن <code>TechFingerprint</code> مع <bdi>Response Headers</bdi>.</td>
-            <td>تكتشف أن السيرفر يعمل بـ <bdi>Nginx 1.24</bdi> خلف <bdi>Cloudflare</bdi> مع رد <bdi>200 OK</bdi>.</td>
+            <td>أخذ البصمة التقنية (<bdi>Tech Stack</bdi>) وتحديد تقنيات الهدف.</td>
+            <td>تشغل أداة <bdi>httpx</bdi> أو المحرك المدمج (<code>_detect_stack</code>) الذي يحلل ترويسات <bdi>HTTP</bdi> و<bdi>Cookies</bdi> وكود الصفحة لكشف السيرفر والـ <bdi>CDN</bdi> وأطر العمل (<bdi>Next.js, React, Vue, Angular, WordPress, Django, Laravel, FastAPI, ASP.NET</bdi>).</td>
+            <td>كائن <code>TechFingerprint</code> مع <bdi>Response Headers</bdi> يُعرض في تاب <bdi>Tech Stack</bdi>.</td>
+            <td>تكتشف أن السيرفر يعمل بـ <bdi>Nginx 1.24</bdi> خلف <bdi>Cloudflare</bdi> ومبني بـ <bdi>Next.js</bdi> و<bdi>Express</bdi>.</td>
           </tr>
           <tr>
             <td><strong><bdi>WhatWeb Scanner</bdi></strong><br><code>WhatWebScanner</code></td>
@@ -662,7 +662,25 @@
     <section class="card" id="s6">
       <h2>٦. أدوار الذكاء الاصطناعي بالتفصيل (<bdi>7</bdi> أدوار)</h2>
       <div class="callout">
-        <strong>البنية المشتركة:</strong> ١) <strong><code>UniversalAIAdapter</code></strong> يربط <bdi>Groq Cloud</bdi> أو <bdi>BYOK (OpenAI / DeepSeek / OpenRouter)</bdi> أو <bdi>Local Ollama</bdi> مع <bdi>fallback_models</bdi> تلقائية. ٢) <strong><code>DataMasker</code></strong> يستبدل كل <bdi>IPv4/IPv6</bdi> والإيميلات واسم النطاق والـ <bdi>URL</bdi> برموز سرية مثل <code>[REDACTED-HOST-1]</code> قبل خروج البيانات ويعيدها محلياً بعد الرد.
+        <strong>البنية المشتركة للـ <bdi>AI</bdi> وحماية الشبكة:</strong> ١) <strong><code>UniversalAIAdapter</code></strong> يربط <bdi>Groq Cloud</bdi> أو <bdi>BYOK (OpenAI / DeepSeek / OpenRouter)</bdi> أو <bdi>Local Ollama</bdi> مع <bdi>fallback_models</bdi> تلقائية.
+      </div>
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="mini-box">
+          <div class="title">كيف يعمل <bdi>DataMasker</bdi>؟</div>
+          <code class="eng">backend/orion/ai/data_masker.py</code>
+          <p><strong>١. عزل كل فحص (<code>create_fresh()</code>):</strong> ينشئ نسخة مستقلة لكل فحص لمنع تسرب بيانات بين المهام.<br>
+          <strong>٢. تسجيل الهدف مسبقاً (<code>add_known()</code>):</strong> يرتب الرابط والدومين من الأطول للأقصر ليستبدل الـ <bdi>URL</bdi> قبل الدومين.<br>
+          <strong>٣. الـ <bdi>Regex</bdi> المتسلسل:</strong> يستبدل <bdi>IPv4/IPv6</bdi> والإيميلات برموز ثابتة مثل <code>[REDACTED-HOST-1]</code> و<code>[REDACTED-IP-2]</code>.<br>
+          <strong>٤. الاسترجاع (<code>unmask_text()</code>):</strong> يعيد القيم الأصلية محلياً بعد عودة رد الـ <bdi>AI</bdi>.</p>
+        </div>
+        <div class="mini-box">
+          <div class="title">كيف يعمل <bdi>SSRF Guard</bdi>؟</div>
+          <code class="eng">backend/orion/core/ssrf_guard.py</code>
+          <p><strong>١. فحص الـ <bdi>URL</bdi>:</strong> يسمح فقط بـ <bdi>http/https</bdi> ويرفض بيانات الدخول المدمجة في الرابط.<br>
+          <strong>٢. حظر الخدمات الداخلية:</strong> يمنع <code>INTERNAL_SERVICE_HOSTS</code> (<bdi>localhost, postgres, redis, metadata.google.internal</bdi>).<br>
+          <strong>٣. الحظر الدائم للـ <bdi>IPs</bdi>:</strong> يمنع <code>Loopback</code> و<code>169.254.169.254</code> و<code>CGNAT (100.64.0.0/10)</code> حتى لو فُعّل فحص الشبكة الخاصة.<br>
+          <strong>٤. فحص <bdi>DNS</bdi> والتحويلات:</strong> يحل الدومين قبل الاتصال ويعترض <bdi>HTTP 302 Redirects</bdi> عبر <code>async_ssrf_event_hooks</code> و<code>install_playwright_ssrf_route</code>.</p>
+        </div>
       </div>
 
       <div class="grid-2">
@@ -780,7 +798,7 @@ health           -> GET /api/health</pre>
       <div class="qa-item"><div class="qa-q">٢٤. كيف تكتشف المنصة ثغرات الشبكة بدون <bdi>Nmap</bdi> إذا لم يكن مثبتاً؟</div><p class="qa-a">عند وجود <bdi>nmap</bdi> تشغل <code>-sV</code> وسكربتات <bdi>NSE</bdi>؛ وعند غيابه تشغل محرك <bdi>Python TCP Socket Scanner</bdi> بديل، وترصد الخدمات الخطرة (<bdi>Telnet:23, FTP:21, SMB:445, RDP:3389</bdi>) مع رفع الخطورة درجة واحدة عبر <code>bump()</code> إذا كانت عامة.</p></div>
       <div class="qa-item"><div class="qa-q">٢٥. كيف تقلل <bdi>Orion</bdi> الـ <bdi>False Positives</bdi> وتدمج المكرر (<bdi>Deduplication</bdi>)؟</div><p class="qa-a">بمقارنة الاستجابة المرجعية وتجاهل أخطاء <bdi>429/503</bdi> وصفحات الـ <bdi>SPA</bdi>، واختيار بايلودات فريدة مثل <code>77*77=5929</code>، ثم دمج النتائج المتطابقة في <code>GhostAnalyst._deduplicate_vulns</code> مع إتاحة تعليم أي نتيجة يدوياً كـ <bdi>false_positive</bdi>.</p></div>
 
-      <h3>ثانياً: أسئلة الـ <bdi>CVSS</bdi> والمعمارية والذكاء الاصطناعي (س٢٦ – س٣٥)</h3>
+      <h3>ثانياً: أسئلة الـ <bdi>CVSS</bdi> والمعمارية والذكاء الاصطناعي (س٢٦ – س٣٦)</h3>
 
       <div class="qa-item"><div class="qa-q">٢٦. هل تجلب المنصة سكور <bdi>CVSS</bdi> من قاعدة <bdi>NVD</bdi> العالمية؟</div><p class="qa-a">لا؛ المنصة لا تتصل بـ <bdi>NVD API</bdi> وقت الفحص، بل تأخذ السكور من مخرجات الأدوات (<bdi>Nmap NSE / Nuclei</bdi>) أو من قيم معيارية داخل الفاحصات و<code>GhostAnalyst._enrich_finding()</code> مع ربط <bdi>CWE</bdi> وتوليد متجه <bdi>CVSS:3.1</bdi>.</p></div>
       <div class="qa-item"><div class="qa-q">٢٧. ما معنى عامل التعقيد <bdi>AC</bdi> في متجه <bdi>CVSS v3.1</bdi>؟</div><p class="qa-a">يقيس سهولة استغلال الثغرة؛ <code>AC:L</code> تعقيد منخفض يعني تنجح مباشرة بلا شروط نادرة (يرفع السكور)، و<code>AC:H</code> تعقيد مرتفع يعني تعتمد على ظروف نادرة أو توقيت دقيق (يخفض السكور).</p></div>
@@ -792,6 +810,7 @@ health           -> GET /api/health</pre>
       <div class="qa-item"><div class="qa-q">٣٣. ماذا يحدث إذا انقطع الـ <bdi>AI</bdi> أو انتهى الرصيد؟</div><p class="qa-a">يجرب <code>UniversalAIAdapter</code> قائمة <bdi>fallback_models</bdi> ثم ينتقل للبديل الرياضي والحتمي (<bdi>Deterministic Fallback</bdi>) في كل نقطة قرار دون توقف الفحص.</p></div>
       <div class="qa-item"><div class="qa-q">٣٤. كيف تحمون خصوصية بيانات العملاء عند استدعاء <bdi>AI</bdi> سحابي؟</div><p class="qa-a">يمرر <code>DataMasker</code> النصوص ليستبدل الآي بي والإيميلات وأسماء النطاقات بـ <code>[REDACTED-*]</code> ثم يعيدها محلياً، مع إتاحة تشغيل <bdi>Ollama</bdi> محلياً بالكامل.</p></div>
       <div class="qa-item"><div class="qa-q">٣٥. لماذا فصلتم الفحص عبر <bdi>Celery + Redis</bdi> ووضعتم <bdi>WebSocket</bdi>؟</div><p class="qa-a">لأن الفحص المتقدم قد يمتد إلى ٣٠ دقيقة؛ ففصله في طابور و<bdi>Worker</bdi> معزول يبقي <bdi>FastAPI</bdi> سريعاً وآمناً بينما يرسل <bdi>WebSocket</bdi> التقدم كل ثانية بعد توثيق التوكن في أول رسالة.</p></div>
+      <div class="qa-item"><div class="qa-q">٣٦. ما فائدة منصة <bdi>Orion</bdi> إذا كان يمكنني استخدام أي <bdi>AI Agent</bdi> عام لفحص الهدف؟</div><p class="qa-a">الـ <bdi>AI Agent</bdi> العام مجرد أداة محادثة بلا حوكمة أو أدوات فحص حقيقية؛ أما <strong><bdi>Orion</bdi></strong> فتضيف: <strong>(١) بوابة تفويض قانونية مزدوجة (<code>gate.py</code>)</strong>، <strong>(٢) حماية خصوصية عبر <code>DataMasker</code> أو <bdi>Local Ollama</bdi></strong>، <strong>(٣) ١٩ أداة فحص حقيقية + متصفح <bdi>Playwright</bdi></strong> بأدلة قاطعة (<bdi>77*77=5929</bdi>) بدل التخمين، <strong>(٤) ذاكرة بصمة الثغرات (<code>sha256</code>) و<code>Attack Graph</code></strong>، و<strong>(٥) عزل <bdi>Docker</bdi> + <code>SSRF Guard</code> + <code>Offline Fallback</code></strong> يضمن عدم توقف المنصة.</p></div>
     </section>
   </div>
 </body>

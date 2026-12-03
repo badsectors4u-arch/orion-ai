@@ -262,6 +262,18 @@ export function ScanDetail({ id, onOpenFinding }) {
   const riskVal = scan.risk_score ?? (100 - postureScore);
   const riskTone = riskVal > 70 ? "var(--critical)" : riskVal > 35 ? "var(--high)" : "var(--ok)";
 
+  const reconData = scan.raw_results?.recon || {};
+  const tf = reconData.tech_fingerprint || {};
+  const cmsInfo = reconData.cms_info || {};
+  const detectedTechTags = Array.from(new Set([
+    tf.server,
+    tf.framework,
+    tf.cdn,
+    cmsInfo.cms_name ? (cmsInfo.cms_version ? `${cmsInfo.cms_name} ${cmsInfo.cms_version}` : cmsInfo.cms_name) : null,
+    ...(Array.isArray(tf.technologies) ? tf.technologies : []),
+    ...(Array.isArray(reconData.technologies) ? reconData.technologies : []),
+  ].filter(Boolean).map((x) => (typeof x === "string" ? x : x?.name)).filter(Boolean)));
+
   const roadmapItems = scan.ai_analysis?.top_recommendations?.length
     ? scan.ai_analysis.top_recommendations
     : (Array.isArray(findings) && findings.length > 0
@@ -463,6 +475,22 @@ export function ScanDetail({ id, onOpenFinding }) {
                     ))}
                   </div>
                 </div>
+
+                {detectedTechTags.length > 0 && (
+                  <div className="panel subtle">
+                    <div className="spread" style={{ marginBottom: 10 }}>
+                      <h4 style={{ fontSize: 14 }} className="row">
+                        <Icon name="server" size={16} style={{ color: "var(--accent2)" }} /> Detected Target Technology Stack
+                      </h4>
+                      <span className="pill info">{detectedTechTags.length} fingerprinted</span>
+                    </div>
+                    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                      {detectedTechTags.map((tech, idx) => (
+                        <span key={idx} className="pill">{tech}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="stack-md">

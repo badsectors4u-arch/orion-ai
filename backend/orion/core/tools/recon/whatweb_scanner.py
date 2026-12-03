@@ -149,44 +149,51 @@ class WhatWebScanner(ToolInterface):
             ) as client:
                 resp = await client.get(target.url)
                 body = resp.text
+                low_body = body.lower()
                 headers = resp.headers
+                cookies_low = headers.get("Set-Cookie", "").lower()
+                gen_hdr = headers.get("X-Generator", "")
+                powered_hdr = headers.get("X-Powered-By", "")
 
-                # WordPress Detection
-                if "wp-content" in body or "wp-includes" in body:
+                # WordPress & ecosystem Detection
+                if "wp-content" in low_body or "wp-includes" in low_body:
                     cms_name = "WordPress"
-                    # Try generator meta tag
-                    gen_match = re.search(r'<meta name="generator" content="WordPress\s*([\d.]+)"', body, re.I)
+                    gen_match = re.search(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']WordPress\s*([\d.]+)', body, re.I)
                     if gen_match:
                         cms_version = gen_match.group(1)
-
-                    # Extract common plugins
-                    matches = re.findall(r"/wp-content/plugins/([a-zA-Z0-9_\-]+)/", body)
-                    plugins = list(set(matches))
-
-                    # Extract theme
+                    plugins = list(set(re.findall(r"/wp-content/plugins/([a-zA-Z0-9_\-]+)/", body)))
+                    if "woocommerce" in low_body and "WooCommerce" not in plugins:
+                        plugins.append("WooCommerce")
                     theme_match = re.search(r"/wp-content/themes/([a-zA-Z0-9_\-]+)/", body)
                     if theme_match:
                         theme = theme_match.group(1)
-
-                # Joomla Detection
-                elif "joomla" in body.lower() or "/media/jui/" in body:
+                elif "cdn.shopify.com" in low_body or "shopify.theme" in low_body:
+                    cms_name = "Shopify"
+                elif "joomla" in low_body or "/media/jui/" in low_body:
                     cms_name = "Joomla"
-
-                # Drupal Detection
-                elif "Drupal" in headers.get("X-Generator", "") or "drupal.js" in body:
+                elif "drupal" in gen_hdr.lower() or "drupal.js" in low_body:
                     cms_name = "Drupal"
-
-                # Next.js / React
-                elif "/_next/static/" in body:
+                elif "mage/cookies" in low_body:
+                    cms_name = "Magento"
+                elif "/_next/static/" in low_body or "__next_data__" in low_body:
                     cms_name = "Next.js"
-
-                # Laravel
-                elif "laravel_session" in headers.get("Set-Cookie", ""):
+                elif "/_nuxt/" in low_body or "__nuxt__" in low_body:
+                    cms_name = "Nuxt.js"
+                elif "ng-version" in low_body:
+                    cms_name = "Angular"
+                    ng_match = re.search(r'ng-version=["\']([\d.]+)["\']', body, re.I)
+                    if ng_match:
+                        cms_version = ng_match.group(1)
+                elif "laravel_session" in cookies_low:
                     cms_name = "Laravel"
-
-                # Django
-                elif "csrftoken" in headers.get("Set-Cookie", ""):
+                elif "csrftoken" in cookies_low:
                     cms_name = "Django"
+                elif "asp.net" in powered_hdr.lower() or "asp.net_sessionid" in cookies_low:
+                    cms_name = "ASP.NET"
+                elif "express" in powered_hdr.lower() or "connect.sid" in cookies_low:
+                    cms_name = "Express.js"
+                elif "swagger-ui" in low_body:
+                    cms_name = "OpenAPI / Swagger"
 
                 if cms_name:
                     vulns.append(
