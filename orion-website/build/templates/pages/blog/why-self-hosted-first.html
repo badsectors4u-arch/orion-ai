@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Why we support self hosted Docker deployment — Orion Blog{% endblock %}
+{% block description %}Why Orion pairs managed cloud scanning with full self hosted Docker Compose and local Ollama support.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <a class="btn-link" href="{{ base }}blog/" style="margin-bottom: var(--sp-200);">← Back to blog</a>
+    <div class="blog-meta" style="margin-bottom: var(--sp-200);">
+      <span class="tag">Architecture</span>
+      <span>Nov 10, 2026</span>
+      <span>3 min read</span>
+    </div>
+    <h1 class="heading-2 page-head-title">Why we built Orion for both instant cloud scanning and private self hosting</h1>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <article class="prose">
+      <p class="body-3">A security assessment platform inspects sensitive metadata: open ports, exposed endpoints, internal stack fingerprints, and HTTP headers. Teams evaluating scanners often face an unnecessary choice between convenience and infrastructure control.</p>
+
+      <h2 class="heading-4">Balancing speed and data sovereignty</h2>
+      <p class="body-3">Our managed platform lets teams register in seconds and run nineteen security engines right away. At the same time, organizations with strict compliance boundaries can deploy the exact same stack through Docker Compose on their own servers.</p>
+      <p class="body-3">When paired with local Ollama inference, scan payloads, vulnerability dossiers, and executive PDF exports stay entirely inside your private network.</p>
+
+      <h2 class="heading-4">Automated masking when using cloud AI</h2>
+      <p class="body-3">Whenever cloud AI models are enabled for attack path reasoning and Deep Hunter verification, Orion applies automated Data Masking to strip IP addresses, hostnames, and personal identifiers before sending context outward.</p>
+    </article>
+  </div>
+</section>
+
+{% endblock %}

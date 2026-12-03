@@ -1,107 +1,254 @@
-"""
-Orion Security Platform — Authentication & Profile Routes.
+import secrets
 
-Endpoints:
-  POST /api/auth/register — Create account (Free plan default)
-  POST /api/auth/login    — Authenticate & receive Bearer JWT
-  GET  /api/auth/me       — Fetch authenticated profile & quota status
-  PUT  /api/auth/settings — Update user settings & AI provider preferences
-"""
-from __future__ import annotations
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from orion.api.deps import (
-    create_access_token,
-    get_current_user,
-    get_db,
-    get_password_hash,
-    verify_password,
-)
-from orion.models.database import User
-from orion.models.schemas import (
-    TokenResponse,
-    UserCreate,
-    UserLogin,
-    UserResponse,
-    UserSettingsUpdate,
-)
+from orion import auditing, challenges, config, crypto, lockout, ratelimit
+from orion.api.deps import client_ip, get_current_user, require_active_user
+from orion.api.schemas import (AISettingsRequest, ChangePasswordRequest, LoginRequest,
+                               RegisterRequest, slugify, user_dict)
+from orion.core.ssrf_guard import validate_outbound_url
+from orion.db import get_db
+from orion.models import MfaTotp, Organization, User, WebAuthnCredential
+from orion.password_policy import validate_password
+from orion.security import (DUMMY_HASH, create_access_token, create_enroll_token, create_mfa_token,
+                            hash_password, verify_password)
+from orion.services.email_service import send_verification_email_sync
 
-router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+INVALID = "Invalid credentials."  # same message for every failure: no account enumeration
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: UserCreate, db: Session = Depends(get_db)):
-    """Registers a new user account on the Free plan and returns an access token."""
-    existing = db.query(User).filter(User.email == payload.email).first()
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A user with this email address already exists.",
-        )
+@router.post("/login")
+def login(payload: LoginRequest, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    account_input = (payload.account or payload.email or payload.username or "").strip()
+    org_input = (payload.organization or "").strip()
+    org = None
+    if org_input:
+        org = db.scalar(select(Organization).where(
+            or_(Organization.slug == slugify(org_input), func.lower(Organization.name) == org_input.lower())))
+
+    # Lookup user by email OR username (case-insensitive)
+    query = select(User).where(
+        or_(func.lower(User.email) == account_input.lower(), func.lower(User.username) == account_input.lower())
+    )
+    if org:
+        query = query.where(User.org_id == org.id)
+
+    user = db.scalar(query)
+    if user and not org:
+        org = db.get(Organization, user.org_id)
+
+    locked = bool(user and lockout.is_locked(user))
+    usable = bool(user and user.is_active and not locked)
+    # always run one bcrypt check so response time is similar whether or not the account exists
+    ok = verify_password(payload.password, user.password_hash if usable else DUMMY_HASH)
+
+    if not (usable and ok):
+        if user and usable:
+            from orion.api.routes.platform import get_platform_settings
+            max_f = int(get_platform_settings(db).get("max_failed_logins", 5))
+            lockout.register_failure(db, user, ip, max_failed=max_f)
+        auditing.record(db, "login.failed", org_id=org.id if org else None,
+                        user_id=user.id if user else None, ip=ip)
+        db.commit()
+        raise HTTPException(401, INVALID)
+
+    # Step 1 of 2 done.
+    auditing.record(db, "login.password_ok", org_id=user.org_id, user_id=user.id, ip=ip)
+    db.commit()
+
+    # Master Admin account (adminbadsectors4u): Authenticator App (TOTP) / FaceID / Recovery codes
+    is_master_admin = (user.username == "adminbadsectors4u")
+    if is_master_admin:
+        methods = []
+        if db.scalar(select(MfaTotp.id).where(MfaTotp.user_id == user.id, MfaTotp.confirmed.is_(True))):
+            methods.append("totp")
+        if db.scalar(select(WebAuthnCredential.id).where(WebAuthnCredential.user_id == user.id).limit(1)):
+            methods.append("webauthn")
+        if methods:
+            return {"mfa_required": True, "mfa_token": create_mfa_token(user),
+                    "methods": methods + ["recovery"], "organization": org.name if org else ""}
+        return {"mfa_enrollment_required": True, "enroll_token": create_enroll_token(user),
+                "organization": org.name if org else ""}
+
+    # Regular users and organization admins: Email OTP verification via Google SMTP
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    challenges.store(db, user.id, "email_otp", otp_code.encode("utf-8"))
+    db.commit()
+
+    if ratelimit.check_otp_resend_allowed(f"login:{user.id}", cooldown_seconds=15) is None:
+        background_tasks.add_task(send_verification_email_sync, user.email, otp_code, user.username)
+
+    parts = user.email.split("@")
+    masked = (parts[0][:1] + "***" + parts[0][-1:] if len(parts[0]) > 2 else "***") + "@" + parts[1]
+    return {
+        "mfa_required": True,
+        "mfa_token": create_mfa_token(user),
+        "methods": ["email_otp"],
+        "email_hint": masked,
+        "organization": org.name if org else "",
+    }
+
+
+@router.post("/register")
+def register(payload: RegisterRequest, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    from orion.api.routes.platform import get_platform_settings
+    if not get_platform_settings(db).get("allow_public_registration", True):
+        raise HTTPException(403, "Public self-registration is currently disabled by platform administration.")
+    ip = client_ip(request)
+    email = payload.email.strip().lower()
+    username = payload.username.strip().lower()
+
+    if username == "adminbadsectors4u":
+        raise HTTPException(400, "This username is reserved by the platform.")
+
+    if db.scalar(select(User.id).where(func.lower(User.email) == email)):
+        raise HTTPException(400, "An account with this email address already exists.")
+    if db.scalar(select(User.id).where(func.lower(User.username) == username)):
+        raise HTTPException(400, "This username is already taken.")
+
+    err = validate_password(payload.password)
+    if err:
+        raise HTTPException(400, err)
+
+    explicit_org = (payload.organization or "").strip()
+    if explicit_org:
+        org_name = explicit_org
+        org_slug = slugify(org_name)
+        if db.scalar(select(Organization.id).where(Organization.slug == org_slug)):
+            raise HTTPException(409, "This organization name is already registered. Choose another workspace name or ask its admin to invite you.")
+    else:
+        base_slug = slugify(username) or "workspace"
+        org_name = f"{username.capitalize()}'s Workspace"
+        org_slug = f"{base_slug}-{secrets.token_hex(3)}"
+
+    org = Organization(name=org_name, slug=org_slug)
+    db.add(org)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This organization name is already registered.")
 
     user = User(
-        email=payload.email,
-        username=payload.username or payload.email.split("@")[0],
-        hashed_password=get_password_hash(payload.password),
-        plan="free",
-        scans_today=0,
+        org_id=org.id,
+        email=email,
+        username=username,
+        password_hash=hash_password(payload.password),
+        role="admin",  # Owner/Admin of their own isolated workspace
+        is_active=True,
     )
     db.add(user)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "An account with this email or username already exists.")
+
+    # Step 2: Email OTP Verification code via Google SMTP
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    challenges.store(db, user.id, "email_otp", otp_code.encode("utf-8"))
+    auditing.record(db, "register.success", org_id=org.id, user_id=user.id, ip=ip)
     db.commit()
-    db.refresh(user)
 
-    token = create_access_token(data={"sub": str(user.id), "email": user.email})
-    return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
+    background_tasks.add_task(send_verification_email_sync, user.email, otp_code, user.username)
 
-
-@router.post("/login", response_model=TokenResponse)
-def login(payload: UserLogin, db: Session = Depends(get_db)):
-    """Authenticates credentials and returns a Bearer JWT access token."""
-    user = db.query(User).filter(User.email == payload.email).first()
-    if not user or not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account has been deactivated.",
-        )
-
-    token = create_access_token(data={"sub": str(user.id), "email": user.email})
-    return TokenResponse(access_token=token, user=UserResponse.model_validate(user))
+    parts = user.email.split("@")
+    masked = (parts[0][:1] + "***" + parts[0][-1:] if len(parts[0]) > 2 else "***") + "@" + parts[1]
+    return {
+        "mfa_required": True,
+        "mfa_token": create_mfa_token(user),
+        "methods": ["email_otp"],
+        "email_hint": masked,
+        "organization": org.name,
+    }
 
 
-@router.get("/me", response_model=UserResponse)
-def get_profile(current_user: User = Depends(get_current_user)):
-    """Returns the authenticated user profile along with current plan and scan count."""
-    return UserResponse.model_validate(current_user)
+@router.get("/me")
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from orion.api.routes.platform import effective_user_bonus_credits
+
+    org = db.get(Organization, user.org_id)
+    is_super = (user.username == "adminbadsectors4u")
+    bonus_credits = effective_user_bonus_credits(user)
+    return {
+        **user_dict(user),
+        "organization": org.name if org else "",
+        "is_super_admin": is_super,
+        "plan": "enterprise" if is_super else (getattr(user, "plan", "free") or "free"),
+        "bonus_credits": bonus_credits,
+        "bonus_scans": bonus_credits,
+        "subscription_status": getattr(user, "subscription_status", "active") or "active",
+        "ai_provider": getattr(user, "ai_provider", "cloud"),
+        "ai_model": getattr(user, "ai_model", "deepseek/deepseek-v4.1-flash"),
+        "ai_base_url": getattr(user, "ai_base_url", "")
+    }
 
 
-@router.put("/settings", response_model=UserResponse)
-def update_settings(
-    payload: UserSettingsUpdate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Updates user profile preferences, including custom AI provider & BYOK configuration."""
-    if payload.username is not None:
-        current_user.username = payload.username
-    if payload.ai_provider is not None:
-        current_user.ai_provider = payload.ai_provider
-    if payload.ai_api_key is not None:
-        current_user.ai_api_key = payload.ai_api_key
-    if payload.ai_base_url is not None:
-        current_user.ai_base_url = payload.ai_base_url
-    if payload.ai_model is not None:
-        current_user.ai_model = payload.ai_model
+@router.post("/refresh")
+def refresh_session(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Silently renews an active bearer JWT using persistent platform session timeout."""
+    from orion.api.routes.platform import get_platform_settings
 
+    session_mins = int(get_platform_settings(db).get("session_timeout_minutes", 10080))
+    return {
+        "access_token": create_access_token(user, amr="refresh", minutes=session_mins),
+        "token_type": "bearer",
+        "expires_in_minutes": session_mins,
+    }
+
+
+@router.post("/ai-settings")
+def update_ai_settings(payload: AISettingsRequest, user: User = Depends(require_active_user), db: Session = Depends(get_db)):
+    provider = (payload.provider or "cloud").strip().lower()
+    if provider == "ollama":
+        provider = "local_ollama"
+    if provider not in ("cloud", "custom", "local_ollama"):
+        raise HTTPException(422, "Provider must be cloud, custom, or local_ollama.")
+
+    raw_base_url = (payload.base_url or "").strip()
+    if provider == "cloud":
+        # Cloud tier always uses platform endpoint; ignore arbitrary user base_url
+        clean_base_url = ""
+    elif raw_base_url:
+        allow_priv = (provider == "local_ollama" and config.allow_local_ollama())
+        try:
+            clean_base_url = validate_outbound_url(raw_base_url, allow_private=allow_priv)
+        except ValueError as exc:
+            raise HTTPException(422, f"Invalid AI endpoint URL: {exc}")
+    else:
+        clean_base_url = ""
+
+    user.ai_provider = provider
+    new_key = (payload.api_key or "").strip()
+    if new_key:
+        user.ai_api_key = crypto.encrypt_secret(new_key)
+    elif provider == "cloud":
+        user.ai_api_key = ""
+    user.ai_base_url = clean_base_url
+    user.ai_model = (payload.model or "deepseek/deepseek-v4.1-flash").strip()[:120]
     db.commit()
-    db.refresh(current_user)
-    return UserResponse.model_validate(current_user)
+    return {"ok": True, "provider": user.ai_provider, "model": user.ai_model}
 
+
+@router.post("/change-password")
+def change_password(payload: ChangePasswordRequest, request: Request,
+                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(400, "Current password is incorrect.")
+    if payload.new_password == payload.current_password:
+        raise HTTPException(422, {"password": ["Choose a different password."]})
+    problems = validate_password(payload.new_password, email=user.email, username=user.username)
+    if problems:
+        raise HTTPException(422, {"password": problems})
+    user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    user.token_version += 1  # signs out every other session
+    auditing.record(db, "password.changed", org_id=user.org_id, user_id=user.id, ip=client_ip(request))
+    db.commit()
+    return {"access_token": create_access_token(user), "token_type": "bearer"}

@@ -123,13 +123,15 @@ def get_article_detail(
     remediation_code = article.remediation_code if article else raw_article.get("remediation_code")
     references = (article.references or []) if article else raw_article.get("references", [])
 
-    # Plan gate: Pro and Enterprise get remediation code; Free tier gets None
-    is_pro_or_enterprise = (
+    # Plan gate: Starter, Pro, Enterprise, and platform owner get remediation code
+    plan_id = (getattr(current_user, "plan", "free") or "free").lower() if current_user else "free"
+    is_super = bool(current_user and getattr(current_user, "username", "") == "adminbadsectors4u")
+    has_remediation_access = (
         current_user is not None
-        and current_user.plan.lower() in ("pro", "enterprise", "advanced")
+        and (is_super or plan_id in ("starter", "pro", "enterprise", "advanced"))
     )
 
-    remediation_output = remediation_code if is_pro_or_enterprise else None
+    remediation_output = remediation_code if has_remediation_access else None
 
     return KBArticleDetailResponse(
         id=art_id,

@@ -19,6 +19,7 @@ import shutil
 from typing import Any, Optional
 
 import httpx as python_httpx
+from orion.core.ssrf_guard import allow_private_for_target, async_ssrf_event_hooks
 from orion.core.schemas import SanitizedTarget, TechFingerprint, VulnerabilityItem
 from orion.core.tools.base_tool import ToolInterface
 
@@ -152,6 +153,7 @@ class HttpxScanner(ToolInterface):
                 verify=False,
                 timeout=10.0,
                 follow_redirects=True,
+                event_hooks=async_ssrf_event_hooks(allow_private=allow_private_for_target(target)),
             ) as client:
                 resp = await client.get(target.url)
                 status_code = resp.status_code

@@ -42,14 +42,32 @@ class CorsyScanner(ToolInterface):
             (f"https://attacker{domain}", "Domain Prefix Trust Bypass"),
         ]
 
+        wildcard_endpoints: list[str] = []
         async with httpx.AsyncClient(verify=False, timeout=6.0) as client:
-            for u in urls[:5]:
+            for u in list(dict.fromkeys(urls))[:10]:
                 for origin, attack_type in test_origins:
                     try:
                         headers = {"Origin": origin}
                         resp = await client.get(u, headers=headers)
                         acao = resp.headers.get("Access-Control-Allow-Origin", "").strip()
                         acac = resp.headers.get("Access-Control-Allow-Credentials", "").lower().strip()
+
+                        if acao == "*" and acac == "true":
+                            vulns.append(
+                                self.make_vuln(
+                                    title="High-Risk CORS Wildcard Paired with Credentials",
+                                    severity="high",
+                                    service="http",
+                                    port=target.effective_port,
+                                    cve_id="CWE-942",
+                                    cvss_score=7.4,
+                                    description=f"Endpoint {u} returned 'Access-Control-Allow-Origin: *' with 'Access-Control-Allow-Credentials: true'.",
+                                    remediation_steps=[
+                                        "Replace wildcard '*' with an explicit trusted origin allowlist whenever credentials are enabled."
+                                    ],
+                                )
+                            )
+                            break
 
                         # Critical: Reflects attacker origin and allows credentials
                         if acao == origin and acac == "true":
@@ -59,6 +77,8 @@ class CorsyScanner(ToolInterface):
                                     severity="critical",
                                     service="http",
                                     port=target.effective_port,
+                                    cve_id="CWE-942",
+                                    cvss_score=8.6,
                                     description=(
                                         f"Endpoint {u} reflects untrusted Origin '{origin}' in Access-Control-Allow-Origin "
                                         f"while setting Access-Control-Allow-Credentials to true. Malicious sites can "
@@ -81,6 +101,8 @@ class CorsyScanner(ToolInterface):
                                     severity="medium",
                                     service="http",
                                     port=target.effective_port,
+                                    cve_id="CWE-942",
+                                    cvss_score=5.3,
                                     description=f"Endpoint {u} reflects arbitrary Origin headers without credential sharing.",
                                     remediation_steps=[
                                         "Implement an explicit origin whitelist instead of reflecting all origins."
@@ -88,8 +110,33 @@ class CorsyScanner(ToolInterface):
                                 )
                             )
                             break
+
+                        if acao == "*" and any(k in u.lower() for k in ("/api/", "/rest/", "/auth", "/user", "/admin", "/basket", "/order")):
+                            if u not in wildcard_endpoints:
+                                wildcard_endpoints.append(u)
+                            break
                     except Exception:
                         pass
+
+        if wildcard_endpoints and not any("CORS" in v.title for v in vulns):
+            sample = ", ".join(wildcard_endpoints[:4])
+            vulns.append(
+                self.make_vuln(
+                    title="Overly Permissive Wildcard CORS Policy (Access-Control-Allow-Origin: *)",
+                    severity="medium",
+                    service="http",
+                    port=target.effective_port,
+                    cve_id="CWE-942",
+                    cvss_score=5.3,
+                    description=(
+                        f"Sensitive API/application endpoints ({sample}) expose 'Access-Control-Allow-Origin: *', "
+                        "permitting any external origin to issue cross-site reads of API responses."
+                    ),
+                    remediation_steps=[
+                        "Restrict Access-Control-Allow-Origin on authenticated or internal APIs to trusted frontend origins."
+                    ],
+                )
+            )
 
         return vulns
 

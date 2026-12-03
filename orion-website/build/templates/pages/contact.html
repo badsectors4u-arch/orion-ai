@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Contact — Orion{% endblock %}
+{% block description %}Reach the BadSectors Team for support, security disclosures, or enterprise deployment inquiries.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Contact</span>
+    <h1 class="heading-1 page-head-title">Talk directly with our engineering team.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Questions about Enterprise quotas, self hosted deployment, or responsible vulnerability disclosure? Reach us directly below.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="grid-3" style="margin-bottom: var(--sp-600);">
+      <article class="card" data-reveal>
+        <div>
+          <div class="card-icon">{{ icon("mail") }}</div>
+          <h2 class="heading-6" style="margin-top: var(--sp-200); margin-bottom: var(--sp-75);">General and sales</h2>
+          <p class="body-6">Subscription quotas, custom Enterprise plans, and onboarding questions.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="mailto:hello@orion.ai">hello@orion.ai</a>
+      </article>
+
+      <article class="card" data-reveal>
+        <div>
+          <div class="card-icon">{{ icon("lock") }}</div>
+          <h2 class="heading-6" style="margin-top: var(--sp-200); margin-bottom: var(--sp-75);">Security disclosure</h2>
+          <p class="body-6">Found an issue inside Orion itself? Send an encrypted or private report.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="mailto:security@orion.ai">security@orion.ai</a>
+      </article>
+
+      <article class="card" data-reveal>
+        <div>
+          <div class="card-icon">{{ icon("github") }}</div>
+          <h2 class="heading-6" style="margin-top: var(--sp-200); margin-bottom: var(--sp-75);">Bug reports</h2>
+          <p class="body-6">Open an issue directly on the repository for self hosted Docker setups.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="https://github.com/badsectors4u-arch/orion.ai/issues" target="_blank" rel="noopener">Open GitHub issue</a>
+      </article>
+    </div>
+
+    <div class="card" style="max-width: 680px;" data-reveal>
+      <h2 class="heading-4" style="margin-bottom: var(--sp-75);">Send a direct message</h2>
+      <p class="body-6" style="margin-bottom: var(--sp-200);">All fields are validated before opening your message composer.</p>
+
+      <form id="contact-form" novalidate style="display: flex; flex-direction: column; gap: var(--sp-200);">
+        <div class="field">
+          <label class="title-4" for="contact-name">Your name</label>
+          <input class="input" id="contact-name" name="name" type="text" required placeholder="Karim Mansour">
+          <span class="field-error" id="err-name">Please enter at least 2 characters for your name.</span>
+        </div>
+
+        <div class="field">
+          <label class="title-4" for="contact-email">Work email</label>
+          <input class="input" id="contact-email" name="email" type="email" required placeholder="karim@company.com">
+          <span class="field-error" id="err-email">Please enter a valid email address.</span>
+        </div>
+
+        <div class="field">
+          <label class="title-4" for="contact-message">Message</label>
+          <textarea class="textarea" id="contact-message" name="message" rows="4" required placeholder="Tell us about your scan scope or deployment requirements..."></textarea>
+          <span class="field-error" id="err-message">Please enter at least 10 characters describing your request.</span>
+        </div>
+
+        <div class="form-status" id="contact-status" role="status" aria-live="polite"></div>
+
+        <div>
+          <button class="btn btn-primary" type="submit">{{ icon("mail") }} Compose email inquiry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

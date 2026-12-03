@@ -11,7 +11,7 @@ PURPOSE: Coordinates the 5-phase intelligent security scanning pipeline:
   🧠 AI Decision Point #3: Smart Deduplication, Attack Chains, & Risk Scoring
   Phase 5: Attack Graph & Final Reporting
 
-This is the MAIN ENTRY POINT called from inside Celery worker tasks.
+This is the MAIN ENTRY POINT called by Member 2 inside Celery worker tasks.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from orion.ai.ghost_analyst import GhostAnalyst
 from orion.ai.recon_analyzer import ReconAnalyzer
 from orion.ai.universal_ai_adapter import UniversalAIAdapter
 from orion.core.input_sanitizer import sanitize_target
+from orion.core.ssrf_guard import async_ssrf_event_hooks
 from orion.core.schemas import (
     AttackChain,
     AttackPlan,
@@ -87,7 +88,22 @@ class ScanOrchestrator:
         phase: Optional[str] = None,
         phase_number: Optional[int] = None,
     ) -> None:
-        """Publishes real-time progress to Redis Pub/Sub for WebSocket transmission."""
+        """Publishes real-time progress to Redis Pub/Sub and updates Scan in database."""
+        # Update database scan record for live polling and WebSocket broadcast
+        if scan_id:
+            try:
+                from orion.db import SessionLocal
+                from orion.models import Scan, utcnow
+                with SessionLocal() as db:
+                    s = db.get(Scan, scan_id)
+                    if s and s.status in ("queued", "running"):
+                        s.progress = percentage
+                        s.current_step = message[:160]
+                        s.heartbeat_at = utcnow()
+                        db.commit()
+            except Exception as ex:
+                logger.debug(f"DB progress update error: {ex}")
+
         if not redis_client or not scan_id:
             return
 
@@ -130,6 +146,9 @@ class ScanOrchestrator:
         allow_private: bool = False,
         plan: str = "advanced",
         ai_hunter_duration: int = 300,
+        scan_mode: str = "standard",
+        duration_minutes: int = 7,
+        enable_browser: bool = True,
     ) -> ScanResult:
         """
         Master Pipeline Runner. Coordinates Phases 1 through 5.
@@ -158,12 +177,13 @@ class ScanOrchestrator:
         masker.add_known(target.url, "URL")
 
         # ──────────────────────────────────────────────────────────
-        # Phase 1: Reconnaissance (5% - 15%) [Quick skips this]
+        # Phase 1: Reconnaissance (5% - 17%) [Quick skips this]
         # ──────────────────────────────────────────────────────────
+        seed_recon_paths: list[str] = []
         if scan_type in ["standard", "full"]:
             await self._publish_progress(
                 redis_client, scan_id, 6, "recon",
-                "Phase 1: Gathering passive tech stack and subdomain intelligence...",
+                "Phase 1 (1/3): Fingerprinting web server, CMS stack, and subdomain inventory...",
                 phase="reconnaissance", phase_number=1
             )
 
@@ -171,7 +191,7 @@ class ScanOrchestrator:
             whatweb_scanner = WhatWebScanner()
             subfinder_scanner = SubfinderScanner()
 
-            # Execute reconnaissance tools in parallel
+            # Execute core reconnaissance tools in parallel
             t_httpx = httpx_scanner.fingerprint(target)
             t_whatweb = whatweb_scanner.detect_cms(target)
             t_subfinder = subfinder_scanner.enumerate_subdomains(target)
@@ -180,55 +200,68 @@ class ScanOrchestrator:
                 t_httpx, t_whatweb, t_subfinder, return_exceptions=True
             )
 
-            # Process httpx
             if isinstance(res_httpx, tuple):
                 recon_result.tech_fingerprint = res_httpx[0]
                 all_vulns.extend(res_httpx[1])
                 tools_used.append("httpx")
 
-            # Process WhatWeb
             if isinstance(res_whatweb, tuple):
                 recon_result.cms_info = res_whatweb[0]
                 all_vulns.extend(res_whatweb[1])
                 tools_used.append("whatweb")
 
-            # Process Subfinder
             if isinstance(res_subfinder, tuple):
                 recon_result.subdomains = res_subfinder[0]
                 recon_result.live_subdomains = [s.subdomain for s in res_subfinder[0] if s.is_alive]
                 all_vulns.extend(res_subfinder[1])
                 tools_used.append("subfinder")
 
+            await self._publish_progress(
+                redis_client, scan_id, 11, "recon",
+                "Phase 1 (2/3): Probing robots.txt, sitemaps, security.txt, HTTP OPTIONS & live subdomains...",
+                phase="reconnaissance", phase_number=1
+            )
+            seed_recon_paths = await self._phase1_footprint_enrichment(target, recon_result, scan_mode=scan_mode)
+
             # 🧠 AI Decision Point #1 (15% - 17%)
             await self._publish_progress(
                 redis_client, scan_id, 15, "ai_recon",
-                "AI Decision Point #1: Analyzing tech stack and optimizing crawl profiles...",
+                "Phase 1 (3/3): AI Decision Point #1 evaluating surface topology and crawl priorities...",
                 phase="reconnaissance", phase_number=1
             )
             ai_recon_decisions = await self.recon_analyzer.analyze(recon_result, target.url)
+            if isinstance(ai_recon_decisions, dict):
+                merged_prio = list(dict.fromkeys((ai_recon_decisions.get("priority_paths") or []) + seed_recon_paths))
+                ai_recon_decisions["priority_paths"] = merged_prio[:40]
 
         # ──────────────────────────────────────────────────────────
-        # Phase 2: Discovery & Crawling (17% - 40%) [Full only]
+        # Phase 2: Discovery & Crawling (17% - 42%) [Full only]
         # ──────────────────────────────────────────────────────────
+        aggression = min(1.0, max(0.0, (int(duration_minutes or 7) - 7) / 23.0)) if scan_mode == "advanced" else 0.0
         if scan_type == "full":
             await self._publish_progress(
                 redis_client, scan_id, 18, "crawler",
-                "Phase 2: Spidering target and harvesting web archives...",
+                "Phase 2 (1/4): Deep spidering DOM routes, OpenAPI specs, Chromium XHR & GAU archives...",
                 phase="discovery", phase_number=2
             )
 
             crawler = KatanaCrawler()
             gau = GauFetcher()
 
+            crawl_depth = 4 if (scan_mode == "advanced" and aggression >= 0.4) else (3 if scan_mode == "advanced" else 2)
+            crawl_pages = (65 + int(aggression * 55)) if scan_mode == "advanced" else 35
             crawl_options = {
-                "priority_paths": ai_recon_decisions.get("priority_paths", []) if "ai_recon_decisions" in locals() else [],
+                "depth": crawl_depth,
+                "max_pages": crawl_pages,
+                "enable_browser": bool(enable_browser),
+                "priority_paths": (ai_recon_decisions.get("priority_paths", []) if "ai_recon_decisions" in locals() else []) or seed_recon_paths,
                 "subdomains": recon_result.live_subdomains,
             }
+            gau_limit = (250 + int(aggression * 150)) if scan_mode == "advanced" else 150
 
-            # Parallel: Katana web crawl + GAU archive mining
             c_res, g_res = await asyncio.gather(
                 crawler.crawl(target, crawl_options),
-                gau.fetch_urls(target),
+                gau.fetch_urls(target, {"limit": gau_limit}),
                 return_exceptions=True
             )
 
@@ -240,10 +273,45 @@ class ScanOrchestrator:
                 discovery_result.archived_urls = g_res
                 tools_used.append("gau")
 
-            # Parallel JS & Parameter Analysis
             await self._publish_progress(
-                redis_client, scan_id, 28, "js_analysis",
-                "Phase 2: Analyzing JavaScript endpoints, secrets, and hidden parameters...",
+                redis_client, scan_id, 26, "linkfinder",
+                "Phase 2 (2/4): Harvesting JavaScript bundles, lazy chunks & client-side API definitions...",
+                phase="discovery", phase_number=2
+            )
+
+            # Fallback JS bundle harvest from root HTML if crawler encountered transient cold start
+            if not discovery_result.js_files:
+                try:
+                    import re as _re
+                    from urllib.parse import urljoin as _ujoin, urlparse as _uparse
+                    import httpx as _httpx
+                    async with _httpx.AsyncClient(
+                        verify=False,
+                        timeout=10.0,
+                        follow_redirects=True,
+                        event_hooks=async_ssrf_event_hooks(allow_private=allow_private),
+                    ) as _cli:
+                        for _attempt in range(3):
+                            _hr = await _cli.get(target.url)
+                            if _hr.status_code == 200:
+                                _found_js = set()
+                                for _src in _re.findall(r'<script[^>]+src=["\']([^"\']+\.m?js[^"\']*)["\']', _hr.text, _re.I):
+                                    _furl = _ujoin(target.url, _src)
+                                    if _uparse(_furl).hostname == target.hostname:
+                                        _found_js.add(_furl)
+                                discovery_result.js_files = sorted(_found_js)
+                                break
+                            if _hr.status_code in (429, 502, 503, 504):
+                                await asyncio.sleep(3.0)
+                            else:
+                                break
+                except Exception:
+                    pass
+
+            # Parallel JS Disassembly, Secret Scanning & Hidden Parameter Discovery
+            await self._publish_progress(
+                redis_client, scan_id, 32, "js_analysis",
+                "Phase 2 (3/4): Disassembling JS bundles with LinkFinder, SecretFinder & Arjun parameter fuzzer...",
                 phase="discovery", phase_number=2
             )
 
@@ -251,11 +319,13 @@ class ScanOrchestrator:
             secretfinder = SecretFinderScanner()
             arjun = ArjunScanner()
 
-            all_discovered_urls = discovery_result.crawled_urls + discovery_result.archived_urls
+            arjun_limit = (20 + int(aggression * 15)) if scan_mode == "advanced" else 12
+            js_bundle_limit = (25 + int(aggression * 20)) if scan_mode == "advanced" else 15
+            all_discovered_urls = list(dict.fromkeys(discovery_result.crawled_urls + discovery_result.archived_urls + [f"{target.url.rstrip('/')}{p if p.startswith('/') else '/' + p}" for p in seed_recon_paths[:15]]))
 
-            lf_task = linkfinder.extract_endpoints(discovery_result.js_files)
+            lf_task = linkfinder.extract_endpoints(discovery_result.js_files, target_host=target.hostname, max_bundles=js_bundle_limit)
             sf_task = secretfinder.find_secrets(discovery_result.js_files, target)
-            arjun_task = arjun.discover_params(all_discovered_urls[:5], target)
+            arjun_task = arjun.discover_params(all_discovered_urls, target, max_urls=arjun_limit, scan_mode=scan_mode)
 
             lf_res, sf_res, arj_res = await asyncio.gather(
                 lf_task, sf_task, arjun_task, return_exceptions=True
@@ -267,12 +337,18 @@ class ScanOrchestrator:
 
             if isinstance(sf_res, tuple):
                 discovery_result.leaked_secrets = sf_res[0]
-                all_vulns.extend(sf_res[1])  # Leaked secrets added directly as critical vulns
+                all_vulns.extend(sf_res[1])
                 tools_used.append("secretfinder")
 
             if isinstance(arj_res, dict):
                 discovery_result.hidden_params = arj_res
                 tools_used.append("arjun")
+
+            await self._publish_progress(
+                redis_client, scan_id, 38, "discovery",
+                f"Phase 2 (4/4): Surface mapping complete ({len(discovery_result.crawled_urls)} URLs, {len(discovery_result.js_endpoints)} JS endpoints, {len(discovery_result.hidden_params)} parameterized targets).",
+                phase="discovery", phase_number=2
+            )
 
         # 🧠 AI Decision Point #2 (40% - 42%)
         attack_plan = AttackPlan()
@@ -330,70 +406,143 @@ class ScanOrchestrator:
             ffuf = FfufScanner()
             corsy = CorsyScanner()
 
-            nuclei_task = nuclei.run(target, {"tags": attack_plan.nuclei_tags, "urls": attack_plan.nuclei_targets})
-            candidate_xss_urls = list(dict.fromkeys(
-                attack_plan.xss_targets +
-                [u for u in discovery_result.crawled_urls if "?" in u] +
-                discovery_result.crawled_urls[:5] +
-                [target.url]
-            ))
-            dalfox_task = dalfox.run(target, {"urls": candidate_xss_urls, "forms": discovery_result.forms})
-            ffuf_task = ffuf.run(target, {"urls": attack_plan.ffuf_targets})
-            corsy_task = corsy.run(target, {"urls": attack_plan.corsy_targets})
+            # Resolve JS endpoints safely (ignore protocol-relative '//' third-party URLs)
+            from urllib.parse import urljoin, urlparse
+            base_root = target.url.rstrip("/") + "/"
+            resolved_js_urls: list[str] = []
+            for ep in discovery_result.js_endpoints:
+                ep_s = ep.strip()
+                if not ep_s or ep_s.startswith("//"):
+                    continue
+                if ep_s.startswith(("http://", "https://")) and urlparse(ep_s).hostname != target.hostname:
+                    continue
+                full = ep_s if ep_s.startswith(("http://", "https://")) else urljoin(base_root, ep_s.lstrip("/"))
+                if urlparse(full).hostname == target.hostname:
+                    resolved_js_urls.append(full)
+            resolved_js_urls = list(dict.fromkeys(resolved_js_urls))
+            synthesized_search_urls = [
+                f"{u}?q=test"
+                for u in resolved_js_urls
+                if "?" not in u and any(k in urlparse(u).path.lower() for k in ("search", "find", "filter", "query"))
+            ]
 
-            await self._publish_progress(redis_client, scan_id, 62, "nuclei", "Executing Nuclei CVE templates & fuzzers...")
-            res_a = await asyncio.gather(nuclei_task, dalfox_task, ffuf_task, corsy_task, return_exceptions=True)
+            nuclei = NucleiScanner()
+            dalfox = DalfoxScanner()
+            ffuf = FfufScanner()
+            corsy = CorsyScanner()
 
-            for tool_inst, res in zip([nuclei, dalfox, ffuf, corsy], res_a):
+            # Stage 4A: Fast lightweight exposure & CORS checks (do not flood target dyno)
+            await self._publish_progress(redis_client, scan_id, 58, "ffuf", "Checking exposed endpoints, config files, and CORS policies...")
+            cors_targets = list(dict.fromkeys(list(attack_plan.corsy_targets) + [u for u in resolved_js_urls if any(k in u.lower() for k in ("/api/", "/rest/"))][:8]))
+            res_fast = await asyncio.gather(
+                ffuf.run(target, {"urls": attack_plan.ffuf_targets, "scan_mode": scan_mode}),
+                corsy.run(target, {"urls": cors_targets}),
+                return_exceptions=True,
+            )
+            for tool_inst, res in zip([ffuf, corsy], res_fast):
                 if isinstance(res, ToolResult) and res.success:
                     all_vulns.extend(res.vulnerabilities)
                     tools_used.append(tool_inst.name)
 
-            # Layer B: SQLMap + JWT Tool + IDOR Checker
+            # Stage 4B: SQLi & Auth Bypass FIRST (before heavy template scanners) so JWT & SQLi never starve on 503
+            obtained_auth_jwt = attack_plan.jwt_token
             if scan_type == "full":
-                await self._publish_progress(redis_client, scan_id, 72, "sqlmap", "Testing endpoints for SQL Injection...")
+                await self._publish_progress(redis_client, scan_id, 66, "sqlmap", "Testing endpoints, REST APIs, and JSON auth for SQL Injection...")
                 sqlmap = SqlmapScanner()
                 candidate_sqli_urls = list(dict.fromkeys(
+                    synthesized_search_urls +
+                    [u for u in resolved_js_urls if any(k in u.lower() for k in ("login", "signin", "auth", "search", "?"))] +
                     attack_plan.sqlmap_targets +
-                    [u for u in discovery_result.crawled_urls if "?" in u] +
+                    [u for u in discovery_result.crawled_urls if "?" in u or "/login" in u.lower() or "/search" in u.lower()] +
                     [target.url]
                 ))
                 sqli_vulns = await self._run_tool_safe(
-                    sqlmap, target, {"urls": candidate_sqli_urls, "forms": discovery_result.forms}
+                    sqlmap, target, {"urls": candidate_sqli_urls, "forms": discovery_result.forms, "scan_mode": scan_mode}
                 )
                 tools_used.append("sqlmap")
                 all_vulns.extend(sqli_vulns)
+                if getattr(sqlmap, "discovered_jwt", None) and not obtained_auth_jwt:
+                    obtained_auth_jwt = sqlmap.discovered_jwt
 
-                # JWT Scanner
-                if attack_plan.jwt_enabled:
-                    await self._publish_progress(redis_client, scan_id, 80, "jwt_tool", "Auditing JSON Web Tokens cryptographic security...")
+                # JWT Scanner (including live alg:none probe on protected endpoints)
+                if attack_plan.jwt_enabled or obtained_auth_jwt:
+                    await self._publish_progress(redis_client, scan_id, 72, "jwt_tool", "Auditing JSON Web Tokens cryptographic security...")
                     jwt_tool = JwtScanner()
+                    jwt_probe_urls = [
+                        u for u in resolved_js_urls
+                        if any(k in u.lower() for k in ("whoami", "basket", "users", "order-history", "wallet"))
+                    ][:4]
                     jwt_vulns = await self._run_tool_safe(
-                        jwt_tool, target, {"token": attack_plan.jwt_token, "headers": recon_result.tech_fingerprint.headers}
+                        jwt_tool,
+                        target,
+                        {"token": obtained_auth_jwt, "headers": recon_result.tech_fingerprint.headers, "probe_urls": jwt_probe_urls},
                     )
                     tools_used.append("jwt_tool")
                     all_vulns.extend(jwt_vulns)
 
-                # IDOR Checker
-                if attack_plan.idor_targets:
-                    await self._publish_progress(redis_client, scan_id, 84, "idor", "Checking for Broken Object Level Authorization (IDOR)...")
+                # IDOR Checker (runs with obtained JWT too!)
+                derived_idor_urls = list(dict.fromkeys(
+                    self.attack_planner._heuristic_idor_targets(resolved_js_urls + discovery_result.crawled_urls)
+                    + list(attack_plan.idor_targets)
+                ))
+                if derived_idor_urls:
+                    await self._publish_progress(redis_client, scan_id, 76, "idor", "Checking for Broken Object Level Authorization (IDOR)...")
                     idor = IdorChecker()
-                    idor_vulns = await self._run_tool_safe(idor, target, {"urls": attack_plan.idor_targets})
+                    idor_vulns = await self._run_tool_safe(
+                        idor, target, {"urls": derived_idor_urls, "auth_token": obtained_auth_jwt, "scan_mode": scan_mode}
+                    )
                     tools_used.append("idor")
                     all_vulns.extend(idor_vulns)
 
+            # Stage 4C: Reflected & SPA DOM XSS
+            await self._publish_progress(redis_client, scan_id, 80, "dalfox", "Auditing XSS vectors and SPA DOM sanitizer usage...")
+            candidate_xss_urls = list(dict.fromkeys(
+                synthesized_search_urls +
+                [u for u in resolved_js_urls if "?" in u] +
+                attack_plan.xss_targets +
+                [u for u in discovery_result.crawled_urls if "?" in u] +
+                [target.url]
+            ))
+            dalfox_res = await dalfox.run(
+                target,
+                {
+                    "urls": candidate_xss_urls,
+                    "forms": discovery_result.forms,
+                    "js_files": discovery_result.js_files,
+                    "scan_mode": scan_mode,
+                    "enable_browser": enable_browser,
+                    "max_browser_routes": (14 + int(min(1.0, max(0.0, (int(duration_minutes or 7) - 7) / 23.0)) * 14)) if scan_mode == "advanced" else 6,
+                },
+            )
+            if isinstance(dalfox_res, ToolResult) and dalfox_res.success:
+                all_vulns.extend(dalfox_res.vulnerabilities)
+                tools_used.append("dalfox")
+
+            # Stage 4D: Rate-limited Nuclei CVE & Misconfiguration Templates
+            await self._publish_progress(redis_client, scan_id, 83, "nuclei", "Running rate-controlled Nuclei templates and exposure checks...")
+            nuclei_res = await nuclei.run(target, {"tags": attack_plan.nuclei_tags, "urls": attack_plan.nuclei_targets})
+            if isinstance(nuclei_res, ToolResult) and nuclei_res.success:
+                all_vulns.extend(nuclei_res.vulnerabilities)
+                tools_used.append("nuclei")
+
             # ──────────────────────────────────────────────────────────
-            # Phase 4.5: Autonomous AI Deep Hunter (Advanced Plan Exclusive)
+            # Phase 4.5: Autonomous AI Deep Hunter
             # ──────────────────────────────────────────────────────────
-            is_advanced_plan = plan.lower() in ["advanced", "pro", "enterprise", "unlimited"]
-            if is_advanced_plan and scan_type == "full":
-                duration_sec = float(ai_hunter_duration or 300)
-                duration_min = max(1, int(duration_sec // 60))
+            is_advanced_plan = plan.lower() in ["starter", "pro", "enterprise", "advanced", "unlimited", "free"]
+            if is_advanced_plan and scan_type in ["standard", "full"] and (ai_hunter_duration is None or ai_hunter_duration > 0):
+                if scan_mode == "advanced":
+                    max_ai_cap = 1400
+                    default_ai = max(300, int((duration_minutes or 7) * 60 * 0.72))
+                    duration_sec = float(min(ai_hunter_duration or default_ai, max_ai_cap))
+                else:
+                    duration_sec = float(min(ai_hunter_duration or 150, 150))
+                duration_min = max(1, int(round(duration_sec / 60)))
                 await self._publish_progress(
                     redis_client, scan_id, 86, "ai_deep_hunter",
-                    f"Phase 4.5: Launching Autonomous AI Deep Hunter ({duration_min}m budget, {plan.capitalize()} Plan)...",
+                    f"Phase 4.5: Launching Autonomous AI Deep Hunter ({duration_min}m budget, {scan_mode.capitalize()} Mode)...",
                     phase="vulnerability_hunting", phase_number=4
                 )
+                await asyncio.sleep(1.0)
                 h_start = time.monotonic()
                 hunter_vulns = await self.deep_hunter.hunt(
                     target=target,
@@ -401,6 +550,8 @@ class ScanOrchestrator:
                     discovery=discovery_result,
                     existing_vulns=all_vulns,
                     max_duration_seconds=duration_sec,
+                    scan_mode=scan_mode,
+                    auth_token=obtained_auth_jwt,
                 )
                 h_elapsed = time.monotonic() - h_start
                 if hunter_vulns:
@@ -415,8 +566,7 @@ class ScanOrchestrator:
                 )
             else:
                 logger.info(
-                    f"Skipping AI Deep Hunter (plan: '{plan}', scan_type: '{scan_type}'). "
-                    "Feature exclusive to Advanced/Pro subscription plans."
+                    f"Skipping AI Deep Hunter (plan: '{plan}', scan_type: '{scan_type}')."
                 )
 
         # ──────────────────────────────────────────────────────────
@@ -455,3 +605,88 @@ class ScanOrchestrator:
             discovery=discovery_result if scan_type == "full" else None,
             attack_chains=attack_chains,
         )
+
+    async def _phase1_footprint_enrichment(
+        self,
+        target: SanitizedTarget,
+        recon_result: ReconResult,
+        scan_mode: str = "standard",
+    ) -> list[str]:
+        """Deep Phase 1 footprinting: robots.txt, sitemap.xml, security.txt, package manifests, OPTIONS & subdomains."""
+        import re as _re
+        from urllib.parse import urlparse as _uparse
+        import httpx as _httpx
+
+        seed_paths: list[str] = []
+        base = target.url.rstrip("/")
+        footprint_files = [
+            "/robots.txt",
+            "/sitemap.xml",
+            "/.well-known/security.txt",
+            "/package.json",
+            "/manifest.json",
+            "/humans.txt",
+            "/api-docs/swagger.json",
+            "/swagger.json",
+        ]
+
+        from orion.core.ssrf_guard import allow_private_for_target
+        try:
+            async with _httpx.AsyncClient(
+                verify=False,
+                timeout=7.0,
+                follow_redirects=True,
+                event_hooks=async_ssrf_event_hooks(allow_private=allow_private_for_target(target)),
+            ) as cli:
+                # 1. HTTP OPTIONS & Trace Probe
+                try:
+                    opt_r = await cli.request("OPTIONS", target.url)
+                    allow_hdr = opt_r.headers.get("Allow") or opt_r.headers.get("Access-Control-Allow-Methods")
+                    if allow_hdr and recon_result.tech_fingerprint:
+                        existing = list(getattr(recon_result.tech_fingerprint, "headers", {}) or {})
+                        if hasattr(recon_result.tech_fingerprint, "headers") and isinstance(recon_result.tech_fingerprint.headers, dict):
+                            recon_result.tech_fingerprint.headers["Allow"] = allow_hdr
+                except Exception:
+                    pass
+
+                # 2. Well-known reconnaissance artifacts
+                for fp in footprint_files:
+                    try:
+                        r = await cli.get(f"{base}{fp}")
+                        if r.status_code != 200:
+                            continue
+                        text = r.text[:250_000]
+                        if fp == "/robots.txt" and ("disallow" in text.lower() or "allow" in text.lower() or "sitemap" in text.lower()):
+                            for line in text.splitlines():
+                                ln = line.strip()
+                                low = ln.lower()
+                                if low.startswith(("disallow:", "allow:")):
+                                    p = ln.split(":", 1)[1].strip().split()[0] if ":" in ln else ""
+                                    if p.startswith("/") and len(p) > 1 and "*" not in p:
+                                        seed_paths.append(p)
+                                elif low.startswith("sitemap:"):
+                                    sm = ln.split(":", 1)[1].strip()
+                                    if _uparse(sm).hostname == target.hostname:
+                                        seed_paths.append(_uparse(sm).path)
+                        elif fp == "/sitemap.xml" and "<loc>" in text.lower():
+                            for loc in _re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", text, _re.I)[:50]:
+                                pu = _uparse(loc)
+                                if pu.hostname == target.hostname and pu.path:
+                                    seed_paths.append(pu.path)
+                        await asyncio.sleep(0.06)
+                    except Exception:
+                        continue
+
+                # 3. Probe discovered live subdomains (titles/headers)
+                sub_limit = 12 if scan_mode == "advanced" else 5
+                for sub in (recon_result.live_subdomains or [])[:sub_limit]:
+                    if sub == target.hostname:
+                        continue
+                    try:
+                        await cli.head(f"https://{sub}/", timeout=4.0)
+                    except Exception:
+                        pass
+        except Exception as exc:
+            logger.debug(f"Phase 1 enrichment error: {exc}")
+
+        return list(dict.fromkeys(seed_paths))[:35]

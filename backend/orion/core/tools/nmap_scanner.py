@@ -1,15 +1,10 @@
 """
-Orion Security Platform — Nmap Service/Port Scanner Wrapper.
+Orion Security Platform — Nmap Scanner Wrapper & Native Socket Scanner.
 
-PURPOSE: Runs Nmap (when installed) against the sanitized target's hostname
-and parses its XML output into VulnerabilityItem findings — one per open
-port, with elevated severity for ports that are historically high-risk
-(plaintext protocols, common unauthenticated admin surfaces, etc.).
-
-If the `nmap` binary isn't available on the host, falls back to a safe,
-pure-Python TCP connect scan over the same "interesting ports" list so a
-result is always returned rather than failing the whole pipeline — the
-orchestrator never has to know which path was taken.
+PURPOSE: Executes Nmap safely via subprocess and parses the resulting XML.
+Maps known dangerous services to vulnerabilities.
+Provides an asynchronous pure-Python TCP socket port scanner fallback
+when Nmap binary is absent on the host.
 """
 from __future__ import annotations
 
@@ -17,169 +12,184 @@ import asyncio
 import logging
 import shutil
 import xml.etree.ElementTree as ET
-from typing import Any, Optional
+from typing import Any
 
 from orion.core.schemas import SanitizedTarget, VulnerabilityItem
 from orion.core.tools.base_tool import ToolInterface
 
 logger = logging.getLogger(__name__)
 
-# Ports worth a connect-scan fallback when the real `nmap` binary isn't
-# installed — common service ports plus the high-risk ones below.
-FALLBACK_PORTS = [21, 22, 23, 25, 53, 80, 110, 139, 143, 443, 445, 1433,
-                   3306, 3389, 5432, 5900, 6379, 8080, 8443, 9200, 27017]
-
-# Ports that are flagged above plain "open port" info level because the
-# service behind them is historically dangerous to expose, regardless of
-# which product/version is actually running.
-RISKY_PORT_SEVERITY: dict[int, tuple[str, str]] = {
-    21: ("medium", "FTP transmits credentials and data in plaintext; anyone on the network path can capture them."),
-    23: ("high", "Telnet transmits everything — including credentials — in plaintext and has no integrity protection."),
-    139: ("high", "NetBIOS/SMB has been the entry point for major worms (e.g. WannaCry/EternalBlue) when exposed to untrusted networks."),
-    445: ("high", "SMB has been the entry point for major worms (e.g. WannaCry/EternalBlue) when exposed to untrusted networks."),
-    3389: ("medium", "RDP exposed to the internet is a common target for credential-stuffing and brute-force campaigns."),
-    5900: ("high", "VNC often ships with weak or no authentication and gives full remote desktop control if exposed."),
-    6379: ("high", "Redis has no authentication by default and is routinely found open and unauthenticated on the internet."),
-    9200: ("high", "Elasticsearch has no authentication by default on older versions and commonly leaks entire databases when exposed."),
-    27017: ("high", "MongoDB has no authentication by default on older versions and commonly leaks entire databases when exposed."),
+# Static mapping of dangerous services/ports.
+DANGEROUS_SERVICES = {
+    21: ("FTP", "medium", "FTP transmits data in cleartext and is frequently targeted by attackers.", 
+         ["Disable FTP. Use SFTP or SCP instead."]),
+    23: ("Telnet", "critical", "Telnet transmits data (including passwords) in cleartext.", 
+         ["Disable Telnet. Use SSH instead."]),
+    445: ("SMB", "high", "SMB is a common ransomware vector. Ensure it is fully patched and not exposed to the internet.", 
+          ["Apply MS17-010 patch. Block port 445 at the perimeter firewall."]),
+    3389: ("RDP", "medium", "Remote Desktop is exposed. Ensure strong passwords and MFA are enabled.", 
+           ["Restrict RDP access via VPN or firewall."]),
 }
 
 
 class NmapScanner(ToolInterface):
     name = "nmap"
 
-    async def _run_impl(
-        self,
-        target: SanitizedTarget,
-        options: dict[str, Any],
-    ) -> list[VulnerabilityItem]:
+    async def _run_impl(self, target: SanitizedTarget, options: dict[str, Any]) -> list[VulnerabilityItem]:
         nmap_bin = shutil.which("nmap")
 
         if nmap_bin:
             cmd = [
                 nmap_bin,
-                "-oX", "-",         # XML to stdout
-                "-T4",               # faster timing template
-                "--top-ports", "100",
-                "-Pn",                # skip host discovery — we already resolved the host
-                target.hostname,
+                "-sV", "--version-light",
+                "--script", "default,smb-vuln-ms17-010",
+                "-T4", "--max-retries", "2",
+                "-Pn",
+                "-oX", "-"
             ]
+            if ":" in target.resolved_ip:
+                cmd.append("-6")
+            cmd.append(target.resolved_ip)
+
             try:
-                returncode, stdout, stderr = await self.run_subprocess(cmd, timeout=self.timeout)
-                if stdout.strip():
+                returncode, stdout, stderr = await self.run_subprocess(cmd, timeout=300)
+                if returncode == 0 and stdout.strip():
                     return await self.parse_output(stdout, target)
-                logger.warning("nmap produced no output (rc=%s): %s", returncode, stderr[:300])
-            except Exception as e:  # noqa: BLE001
-                logger.warning("nmap CLI execution failed, falling back to connect scan: %s", e)
+            except Exception as e:
+                logger.warning(f"Nmap CLI execution failed, switching to native socket scanner: {e}")
 
-        # Fallback: pure-Python TCP connect scan — no nmap binary available.
-        return await self._connect_scan_fallback(target)
+        # Native Python TCP socket port scanner fallback
+        return await self._python_socket_scan(target)
 
-    async def _connect_scan_fallback(self, target: SanitizedTarget) -> list[VulnerabilityItem]:
-        """Safe TCP connect scan (no raw packets) over a fixed port list."""
+    async def _python_socket_scan(self, target: SanitizedTarget) -> list[VulnerabilityItem]:
+        """Asynchronous pure-Python TCP port scanner."""
         vulns: list[VulnerabilityItem] = []
+        host = target.hostname
+        ports = [21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 1433, 1521, 3306, 3389, 5432, 6379, 8080, 8443]
 
-        async def probe(port: int) -> Optional[int]:
+        async def _probe(p: int) -> int | None:
             try:
                 _, writer = await asyncio.wait_for(
-                    asyncio.open_connection(target.hostname, port), timeout=2.0
+                    asyncio.open_connection(host, p),
+                    timeout=1.5
                 )
                 writer.close()
-                try:
-                    await writer.wait_closed()
-                except Exception:  # noqa: BLE001
-                    pass
-                return port
-            except Exception:  # noqa: BLE001
+                await writer.wait_closed()
+                return p
+            except Exception:
                 return None
 
-        results = await asyncio.gather(*(probe(p) for p in FALLBACK_PORTS))
-        for port in sorted(p for p in results if p is not None):
-            vulns.append(self._make_port_finding(port, "tcp", service=_guess_service(port), target=target))
+        tasks = [_probe(p) for p in ports]
+        open_ports = await asyncio.gather(*tasks, return_exceptions=False)
+
+        for p in open_ports:
+            if not p:
+                continue
+            if p in DANGEROUS_SERVICES:
+                svc, sev, desc, rec = DANGEROUS_SERVICES[p]
+                vulns.append(
+                    self.make_vuln(
+                        title=f"Insecure Service Port Exposed: {svc} (Port {p})",
+                        severity=sev,
+                        service=svc.lower(),
+                        port=p,
+                        description=desc,
+                        remediation_steps=rec,
+                    )
+                )
+            elif p in [1433, 1521, 3306, 5432, 6379]:
+                vulns.append(
+                    self.make_vuln(
+                        title=f"Exposed Database Service: Port {p}",
+                        severity="high",
+                        service="database",
+                        port=p,
+                        description=f"Database port {p} is directly accessible over the public network.",
+                        remediation_steps=["Bind database listener only to localhost (127.0.0.1) or restrict access via firewall."]
+                    )
+                )
+            elif p in [8080, 8443]:
+                vulns.append(
+                    self.make_vuln(
+                        title=f"Alternative HTTP Service Detected on Port {p}",
+                        severity="info",
+                        service="http",
+                        port=p,
+                        description=f"Port {p} is running an alternative web service or administration interface.",
+                        remediation_steps=["Audit services running on alternative web ports."]
+                    )
+                )
         return vulns
 
-    def _make_port_finding(
-        self,
-        port: int,
-        protocol: str,
-        *,
-        service: str,
-        target: SanitizedTarget,
-    ) -> VulnerabilityItem:
-        risky = RISKY_PORT_SEVERITY.get(port)
-        if risky:
-            severity, reason = risky
-            description = (
-                f"Port {port}/{protocol} is open and running {service}. {reason}"
-            )
-            remediation = [
-                "Restrict access to this port to a VPN, bastion host, or allow-listed IP ranges.",
-                "Disable the service entirely if it isn't required for this host's role.",
-            ]
-        else:
-            severity, description = "info", (
-                f"Port {port}/{protocol} is open and running {service}. "
-                "Not dangerous by itself, but every open port is additional attack surface."
-            )
-            remediation = ["Close the port if the service isn't required, or firewall it to trusted sources only."]
-
-        return self.make_vuln(
-            title=f"Open Port {port}/{protocol}: {service}",
-            severity=severity,
-            service=service,
-            port=port,
-            description=description,
-            remediation_steps=remediation,
-        )
-
     async def parse_output(self, raw_output: str, target: SanitizedTarget) -> list[VulnerabilityItem]:
-        vulns: list[VulnerabilityItem] = []
+        vulns = []
+        if not raw_output.strip():
+            return vulns
+
         try:
             root = ET.fromstring(raw_output)
         except ET.ParseError as e:
-            logger.warning("nmap: failed to parse XML output: %s", e)
+            logger.warning("Failed to parse Nmap XML output: %s", e)
             return vulns
 
         for host in root.findall("host"):
-            ports_el = host.find("ports")
-            if ports_el is None:
+            ports = host.find("ports")
+            if ports is None:
                 continue
-            for port_el in ports_el.findall("port"):
-                state_el = port_el.find("state")
-                if state_el is None or state_el.get("state") != "open":
+
+            for port in ports.findall("port"):
+                state = port.find("state")
+                if state is None or state.get("state") != "open":
                     continue
 
-                protocol = port_el.get("protocol", "tcp")
-                try:
-                    port_num = int(port_el.get("portid", "0"))
-                except ValueError:
-                    continue
+                port_id = int(port.get("portid", 0))
+                service = port.find("service")
+                service_name = service.get("name", "unknown") if service is not None else "unknown"
+                product = service.get("product", "") if service is not None else ""
+                version = service.get("version", "") if service is not None else ""
 
-                service_el = port_el.find("service")
-                service = _format_service(service_el, fallback=_guess_service(port_num))
+                full_service = f"{product} {version}".strip() or service_name
 
-                vulns.append(self._make_port_finding(port_num, protocol, service=service, target=target))
+                # Check static mapping of dangerous services
+                if port_id in DANGEROUS_SERVICES:
+                    svc_name, severity, desc, recs = DANGEROUS_SERVICES[port_id]
+                    vulns.append(self.make_vuln(
+                        title=f"Exposed Insecure Service: {svc_name} (Port {port_id})",
+                        severity=severity,
+                        service=full_service,
+                        port=port_id,
+                        description=f"Nmap detected an open port running {svc_name}.\n{desc}",
+                        remediation_steps=recs
+                    ))
+
+                # Check NSE script results for vulnerabilities
+                for script in port.findall("script"):
+                    script_id = script.get("id", "")
+                    script_output = script.get("output", "")
+
+                    if "VULNERABLE" in script_output.upper():
+                        cve = None
+                        cvss = None
+                        for elem in script.iter():
+                            if elem.tag == "table" and elem.get("key") == "cve":
+                                for val in elem.findall("elem"):
+                                    cve = val.text
+                                    break
+                            if elem.tag == "elem" and elem.get("key") == "cvss":
+                                try:
+                                    cvss = float(elem.text or 0)
+                                except ValueError:
+                                    pass
+
+                        vulns.append(self.make_vuln(
+                            title=f"Vulnerability Detected by NSE Script: {script_id}",
+                            severity="critical",
+                            service=full_service,
+                            port=port_id,
+                            cve_id=cve,
+                            cvss_score=cvss,
+                            description=f"Nmap NSE script '{script_id}' flagged this port as VULNERABLE.\nOutput:\n{script_output}",
+                            remediation_steps=["Patch the affected service immediately or disable the port."]
+                        ))
 
         return vulns
-
-
-def _format_service(service_el: Optional[ET.Element], *, fallback: str) -> str:
-    if service_el is None:
-        return fallback
-    name = service_el.get("name") or fallback
-    product = service_el.get("product")
-    version = service_el.get("version")
-    if product:
-        return f"{name} ({product}{(' ' + version) if version else ''})"
-    return name
-
-
-def _guess_service(port: int) -> str:
-    return {
-        21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "domain",
-        80: "http", 110: "pop3", 139: "netbios-ssn", 143: "imap",
-        443: "https", 445: "microsoft-ds", 1433: "ms-sql-s", 3306: "mysql",
-        3389: "ms-wbt-server", 5432: "postgresql", 5900: "vnc",
-        6379: "redis", 8080: "http-proxy", 8443: "https-alt",
-        9200: "elasticsearch", 27017: "mongodb",
-    }.get(port, "unknown")

@@ -1,145 +1,86 @@
-"""
-Orion Security Platform — FastAPI Dependencies & Quota Guards.
-
-Provides:
-- Database session injection (`get_db`)
-- JWT authentication and token verification (`get_current_user`)
-- Daily quota limiter (`check_daily_quota`): Free tier capped at 3 scans/day (HTTP 429).
-"""
-from __future__ import annotations
-
-import os
-from datetime import date, datetime, timedelta
 from typing import Optional
-
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from orion.models.database import User, get_db
+from orion import config
+from orion.db import get_db
+from orion.models import User
+from orion.permissions import has_permission
+from orion.security import decode_token
 
-# ──────────────────────────────────────────────────────────────
-# Security Settings
-# ──────────────────────────────────────────────────────────────
-
-SECRET_KEY = os.getenv("SECRET_KEY", "orion-super-secret-jwt-key-2026")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24 hours
-
-import bcrypt
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+bearer = HTTPBearer(auto_error=False)
 
 
-# ──────────────────────────────────────────────────────────────
-# Password Hashing & Token Helpers (Native bcrypt with 72-byte safety)
-# ──────────────────────────────────────────────────────────────
+def _unauthorized() -> HTTPException:
+    return HTTPException(401, "Not authenticated.", headers={"WWW-Authenticate": "Bearer"})
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verifies a plaintext password against the stored bcrypt hash."""
-    if not plain_password or not hashed_password:
-        return False
+
+def client_ip(request: Request) -> str:
+    peer = request.client.host if request.client else ""
+    # Only trust proxy-injected X-Real-IP when arriving via Nginx / trusted reverse proxy
+    if peer in config.trusted_proxy_ips() or peer == "testclient":
+        hdr = (request.headers.get("x-real-ip") or "").strip()
+        if hdr:
+            return hdr
+    return peer
+
+
+def _user_from_token(creds, db: Session, allowed: tuple):
+    if creds is None:
+        raise _unauthorized()
+    payload = decode_token(creds.credentials)
+    if not payload or payload.get("typ") not in allowed:
+        raise _unauthorized()
+    user = db.get(User, payload["sub"])
+    if (user is None or not user.is_active
+            or user.token_version != payload.get("tv") or user.org_id != payload.get("org")):
+        raise _unauthorized()
+    return user, payload["typ"]
+
+
+def get_current_user(creds: HTTPAuthorizationCredentials = Depends(bearer),
+                     db: Session = Depends(get_db)) -> User:
+    """Full session only: a password-only token is NOT enough to use the API."""
+    return _user_from_token(creds, db, ("access",))[0]
+
+
+def require_active_user(user: User = Depends(get_current_user)) -> User:
+    """Authenticated full user who has completed any required temporary password change."""
+    if user.must_change_password:
+        raise HTTPException(403, "Password change required.")
+    return user
+
+
+def get_current_user_optional(creds: HTTPAuthorizationCredentials = Depends(bearer),
+                             db: Session = Depends(get_db)) -> Optional[User]:
+    """Returns the authenticated user if token is valid, otherwise None."""
+    if creds is None:
+        return None
     try:
-        return bcrypt.checkpw(
-            plain_password[:72].encode("utf-8"),
-            hashed_password.encode("utf-8"),
-        )
+        user, _ = _user_from_token(creds, db, ("access",))
+        return user
     except Exception:
-        return False
-
-
-def get_password_hash(password: str) -> str:
-    """Generates a secure bcrypt password hash."""
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password[:72].encode("utf-8"), salt).decode("utf-8")
-
-
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Encodes a signed JWT access token."""
-    to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-
-# ──────────────────────────────────────────────────────────────
-# Authentication Dependency
-# ──────────────────────────────────────────────────────────────
-
-async def get_current_user(
-    token: Optional[str] = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> User:
-    """
-    Decodes the Bearer JWT token and returns the authenticated User record.
-    Raises HTTP 401 Unauthorized if the token is missing, expired, or invalid.
-    """
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials. Please log in.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    if not token:
-        raise credentials_exception
-
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-
-    user = db.query(User).filter(User.id == user_id).first()
-    if user is None or not user.is_active:
-        raise credentials_exception
-
-    return user
-
-
-async def get_current_user_optional(
-    token: Optional[str] = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> Optional[User]:
-    """Returns the authenticated User or None if unauthenticated (for public endpoints)."""
-    if not token:
-        return None
-    try:
-        return await get_current_user(token, db)
-    except HTTPException:
         return None
 
 
-# ──────────────────────────────────────────────────────────────
-# Subscription Quota Guard Dependency
-# ──────────────────────────────────────────────────────────────
+def get_mfa_user(creds: HTTPAuthorizationCredentials = Depends(bearer),
+                 db: Session = Depends(get_db)) -> User:
+    return _user_from_token(creds, db, ("mfa",))[0]
 
-async def check_daily_quota(
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> User:
-    """
-    Enforces the Free Tier daily scan limit (3 scans per 24 hours).
-    Automatically resets the counter at midnight.
-    Raises HTTP 429 Too Many Requests if the quota is exhausted.
-    """
-    today = date.today()
 
-    # Reset quota if day has rolled over
-    if user.last_scan_reset < today:
-        user.scans_today = 0
-        user.last_scan_reset = today
-        db.commit()
-        db.refresh(user)
+def get_enrolling_user(creds: HTTPAuthorizationCredentials = Depends(bearer),
+                       db: Session = Depends(get_db)):
+    """(user, token_type) for 2FA enrollment: first-time enrollees use an 'enroll' token."""
+    return _user_from_token(creds, db, ("enroll", "access"))
 
-    # Free plan enforcement
-    if user.plan.lower() == "free":
-        if user.scans_today >= 3:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Daily scan quota reached (3/3 scans used). Upgrade to Pro or Enterprise for unlimited scans.",
-            )
 
-    return user
+def require_permission(permission: str):
+    """Backend enforcement: hiding a button in the UI is never the only protection."""
+    def dependency(user: User = Depends(get_current_user)) -> User:
+        if user.must_change_password:
+            raise HTTPException(403, "Password change required.")
+        if not has_permission(user.role, permission):
+            raise HTTPException(403, "You do not have permission to do this.")
+        return user
+    return dependency

@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orion — Autonomous Security Assessment Platform</title>
+<script>
+  if (window.location.hash && window.location.hash.startsWith('#/')) {
+    window.location.replace('/app/' + window.location.hash);
+  }
+</script>
+<meta name="description" content="Orion coordinates 19 security scanning engines, an autonomous AI Deep Hunter, interactive attack graphs, and deep reconnaissance intelligence in one platform.">
+<link rel="canonical" href="https://orion1.me/">
+<meta property="og:title" content="Orion — Autonomous Security Assessment Platform">
+<meta property="og:description" content="19 integrated security engines. Autonomous AI Deep Hunter. Interactive attack path graphs and PDF reporting.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://orion1.me/assets/img/logo-512.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="./assets/img/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="./assets/img/favicon-16.png">
+<link rel="apple-touch-icon" href="./assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./assets/css/styles.css?v=ff2370bd03">
+
+</head>
+<body class="">
+
+<canvas id="orion-constellation-bg" class="site-constellation-bg" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;"></canvas>
+
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
+<div class="nav-wrap">
+  <nav class="nav" aria-label="Primary navigation">
+    <a class="brand" href="./">
+      <img src="./assets/img/orion-logo.png" alt="Orion Security logo">
+      <span>Orion</span>
+    </a>
+
+    <ul class="nav-links">
+      <li><a href="./features.html">Features</a></li>
+      <li><a href="./download.html">Download App</a></li>
+      <li><a href="./pricing.html">Pricing</a></li>
+      <li><a href="./docs.html">Docs</a></li>
+      <li><a href="./blog/">Blog</a></li>
+      <li><a href="./about.html">About</a></li>
+    </ul>
+
+    <div class="nav-cta">
+      <a class="nav-gh" href="https://github.com/badsectors4u-arch/orion.ai" aria-label="Orion on GitHub" target="_blank" rel="noopener"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M119.83 56A52 52 0 0 0 76 32a51.92 51.92 0 0 0-3.49 44.7A49.28 49.28 0 0 0 64 104v8a48 48 0 0 0 48 48h48a48 48 0 0 0 48-48v-8a49.28 49.28 0 0 0-8.51-27.3A51.92 51.92 0 0 0 196 32a52 52 0 0 0-43.83 24Z"/><path d="M104 232v-36a32 32 0 0 1 64 0v36"/><path d="M104 208H72a32 32 0 0 1-32-32 32 32 0 0 0-32-32"/></svg></a>
+      <a class="btn btn-ghost btn-sm" href="/app/#/login">Sign in</a>
+      <a class="btn btn-primary btn-sm" href="/app/#/register">Start free scan</a>
+      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-menu">
+        <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+  <ul class="mobile-menu-list">
+    <li><a href="./">Overview</a></li>
+    <li><a href="./features.html">Features</a></li>
+    <li><a href="./download.html">Download App</a></li>
+    <li><a href="./pricing.html">Pricing</a></li>
+    <li><a href="./docs.html">Documentation</a></li>
+    <li><a href="./blog/">Blog</a></li>
+    <li><a href="./about.html">About</a></li>
+  </ul>
+  <div class="mobile-menu-actions">
+    <a class="btn btn-primary btn-lg btn-block" href="/app/#/register">Start free scan</a>
+    <a class="btn btn-secondary btn-lg btn-block" href="/app/?install=1">Install Desktop / Mobile App</a>
+  </div>
+</div>
+
+<main id="main-content">
+
+
+<section class="hero-stage">
+  <div class="container">
+    <div class="hero-grid-split">
+      <div class="hero-content">
+        <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Autonomous Security Assessment</span>
+
+        <h1 class="heading-1 hero-heading">
+          Nineteen security engines.<br>
+          One AI pipeline that proves every finding.
+        </h1>
+
+        <p class="body-3 hero-sub">
+          Orion sequences Nmap, Nuclei, Katana, SQLMap, and fifteen specialized scanners into one coordinated workflow, deploys AI Deep Hunter to verify real exploitability with live HTTP evidence, and maps complete attack paths to your crown jewels.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="/app/#/register">
+            <svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><line x1="40" y1="128" x2="216" y2="128"/><polyline points="144 56 216 128 144 200"/></svg> Start free scan
+          </a>
+          <a class="btn btn-secondary btn-lg" href="#get-app">
+            <svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M216 152v48a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16v-48"/><polyline points="80 112 128 160 176 112"/><line x1="128" y1="40" x2="128" y2="160"/></svg> Download App
+          </a>
+          <a class="btn btn-ghost btn-lg" href="./features.html">
+            Explore 19 engines
+          </a>
+        </div>
+
+        <div class="glass-metrics">
+          <div class="glass-stat">
+            <span class="glass-stat-val">19</span>
+            <span class="caption-4">Integrated engines</span>
+          </div>
+          <div class="glass-stat">
+            <span class="glass-stat-val">5</span>
+            <span class="caption-4">Pipeline phases</span>
+          </div>
+          <div class="glass-stat">
+            <span class="glass-stat-val">5 / mo</span>
+            <span class="caption-4">Free scans included</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-3d-shell" data-reveal>
+        <canvas class="hero-3d-canvas" id="hero-orion-3d" aria-label="Interactive 3D Orion security shield orbited by live scanner beacons"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Live Platform Explorer</span>
+      <h2 class="heading-2">Every scan generates a complete intelligence dossier.</h2>
+      <p class="body-3" style="margin-top: var(--sp-200);">
+        Switch between the four core tabs inside Orion's scan report view to see how raw scanner telemetry turns into verified Proof of Concept scripts, attack trees, and infrastructure intelligence.
+      </p>
+    </div>
+
+    <div class="workspace-shell" data-reveal>
+      <div class="workspace-inner">
+        <div class="workspace-tabs" role="tablist" aria-label="Platform preview tabs">
+          <button class="workspace-tab active" role="tab" aria-selected="true" data-ws-tab="overview">1. Overview &amp; AI Brain</button>
+          <button class="workspace-tab" role="tab" aria-selected="false" data-ws-tab="poc">2. Vulnerability &amp; PoC Dossier</button>
+          <button class="workspace-tab" role="tab" aria-selected="false" data-ws-tab="recon">3. Target Recon &amp; Surface Intel</button>
+          <button class="workspace-tab" role="tab" aria-selected="false" data-ws-tab="diff">4. Scan Diff &amp; Regression</button>
+        </div>
+
+        <div class="workspace-body">
+          <div data-ws-panel="overview" style="display: block;">
+            <div class="ws-kpi-grid">
+              <div class="ws-kpi">
+                <span class="caption-4">Security Score</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: #E5484D;">28 <span class="caption-2">/ 100</span></div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">AI Risk Rating</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: #FFFFFF;">94.5 <span class="caption-2">/ 100</span></div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">Deep Hunter</span>
+                <div class="heading-5 tabular" style="margin-top: var(--sp-50); color: var(--accent-2);">300s Active</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">Active Engines</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: var(--ok);">19 / 19</div>
+              </div>
+            </div>
+            <div class="note">
+              <strong style="color: var(--accent-2);">AI Executive Synthesis:</strong> Correlated 24 findings across crawled endpoints. Prioritized exposed configuration secrets and unauthenticated diagnostic handlers forming two critical database compromise paths.
+            </div>
+          </div>
+
+          <div data-ws-panel="poc" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-100); margin-bottom: var(--sp-200);">
+              <div>
+                <span class="tag">CRITICAL · CVSS 9.8</span>
+                <span class="caption-3 mono" style="margin-left: var(--sp-100);">CWE-552 · OWASP A01:2021 · MITRE T1552</span>
+              </div>
+              <span class="caption-4 mono">CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</span>
+            </div>
+            <pre><code>GET /.env HTTP/1.1
+Host: api.target.example.com
+User-Agent: Orion-Security-Scanner/2.4
+
+--- CAPTURED RESPONSE (200 OK) ---
+DB_HOST=10.0.4.18
+DB_USER=orion_prod
+JWT_SECRET=verified_secret_leak_confirmed</code></pre>
+          </div>
+
+          <div data-ws-panel="recon" style="display: none;">
+            <div class="ws-kpi-grid">
+              <div class="ws-kpi">
+                <span class="caption-4">Open Ports</span>
+                <div class="body-1 mono" style="margin-top: var(--sp-50);">80, 443, 8080</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">TLS Protocol</span>
+                <div class="body-1 mono" style="margin-top: var(--sp-50); color: var(--ok);">TLSv1.3 Valid</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">Security Headers</span>
+                <div class="body-1 mono" style="margin-top: var(--sp-50); color: #E5484D;">2 / 7 Enforced</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">Crawled Routes</span>
+                <div class="body-1 mono" style="margin-top: var(--sp-50);">48 Endpoints</div>
+              </div>
+            </div>
+            <div class="note">
+              <strong style="color: var(--accent-2);">Header &amp; DNS Audit:</strong> SPF and DMARC policies verified. Content Security Policy and HSTS missing on root HTTP response, enabling client side injection and downgrade paths.
+            </div>
+          </div>
+
+          <div data-ws-panel="diff" style="display: none;">
+            <div class="ws-kpi-grid">
+              <div class="ws-kpi">
+                <span class="caption-4">Resolved Fixes</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: var(--ok);">11 Closed</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">Still Open</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: #F97316;">3 Remaining</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">New Regressions</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: #E5484D;">1 Introduced</div>
+              </div>
+              <div class="ws-kpi">
+                <span class="caption-4">Posture Delta</span>
+                <div class="heading-4 tabular" style="margin-top: var(--sp-50); color: var(--ok);">+42.0 pts</div>
+              </div>
+            </div>
+            <div class="note">
+              <strong style="color: var(--ok);">Regression Summary:</strong> Exposed .env rule and Nginx trace handler confirmed blocked after deployment. One new CORS wildcard detected on /api/v2/export.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="showcase-split">
+      <div class="art-card" data-reveal>
+        <div class="canvas-stage">
+          <canvas id="attack-graph-3d" aria-label="Interactive 3D isometric attack path topology canvas"></canvas>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: var(--sp-100) var(--sp-75) 0; flex-wrap: wrap; gap: var(--sp-75);">
+          <span class="caption-4 mono" id="topo-sev" style="color: var(--accent-2);">CRITICAL · CVSS 9.8</span>
+          <span class="caption-5 mono" id="topo-mitre">T1190 ➔ T1552.001 ➔ T1078</span>
+        </div>
+      </div>
+
+      <div data-reveal>
+        <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Interactive 3D Attack Topology</span>
+        <h2 class="heading-3" style="margin-bottom: var(--sp-200);">See how low risk leaks chain into database compromise.</h2>
+        <p class="body-3" id="topo-desc">
+          Nuclei detects publicly served /.env credentials; AI Deep Hunter validates DB access and maps full exfiltration risk.
+        </p>
+
+        <div class="phase-pills" role="tablist" aria-label="Attack scenarios">
+          <button class="phase-pill active" role="tab" aria-selected="true" data-attack-scenario="env">Scenario 1: .env Leak</button>
+          <button class="phase-pill" role="tab" aria-selected="false" data-attack-scenario="sqli">Scenario 2: SQLi Pivot</button>
+          <button class="phase-pill" role="tab" aria-selected="false" data-attack-scenario="xss">Scenario 3: XSS Hijack</button>
+        </div>
+
+        <div class="phase-readout">
+          <div class="body-4" id="topo-title" style="color: #FFFFFF; margin-bottom: var(--sp-50);">Exposed Configuration to Database Breach</div>
+          <div class="caption-2">Move cursor over the 3D topology to tilt the isometric plane and watch live attack packets trace every lateral pivot to crown jewels.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised" id="engines">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Full Engine Arsenal</span>
+      <h2 class="heading-2">All nineteen security engines coordinated inside one pipeline.</h2>
+      <p class="body-3" style="margin-top: var(--sp-200);">
+        Filter by assessment phase to inspect every reconnaissance tool, parameter fuzzer, injection probe, and autonomous AI module running inside Orion.
+      </p>
+    </div>
+
+    <div class="tab-group" role="tablist" aria-label="Engine categories">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-engine-filter="all">All 19 Engines</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-engine-filter="recon">Recon (4)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-engine-filter="discovery">Discovery (5)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-engine-filter="core">Core Audit (2)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-engine-filter="hunt">Vuln Hunting (7)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-engine-filter="ai">Autonomous AI (1)</button>
+    </div>
+
+    <div class="engine-matrix-grid">
+      <article class="engine-card" data-tilt data-engine-cat="recon">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Nmap</h3>
+          <span class="tag">Recon</span>
+        </div>
+        <p class="body-6">Enumerates open TCP ports, service banners, OS fingerprints, and running network daemons.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="recon">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Httpx</h3>
+          <span class="tag">Recon</span>
+        </div>
+        <p class="body-6">Probes live HTTP/HTTPS services, response status codes, titles, CDN presence, and server headers.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="recon">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Subfinder</h3>
+          <span class="tag">Recon</span>
+        </div>
+        <p class="body-6">Performs passive subdomain discovery across DNS sources to uncover shadow APIs and staging hosts.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="recon">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">WhatWeb</h3>
+          <span class="tag">Recon</span>
+        </div>
+        <p class="body-6">Identifies web frameworks, CMS platforms, JavaScript libraries, and backend server runtimes.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="discovery">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Katana</h3>
+          <span class="tag">Discovery</span>
+        </div>
+        <p class="body-6">Headless depth crawler mapping SPA routes, HTML forms, REST API paths, and script dependencies.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="discovery">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">GAU Archive</h3>
+          <span class="tag">Discovery</span>
+        </div>
+        <p class="body-6">Retrieves historical URLs and forgotten endpoints from web archives and URL repositories.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="discovery">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Arjun</h3>
+          <span class="tag">Discovery</span>
+        </div>
+        <p class="body-6">Discovers undocumented HTTP query and body parameters missed by surface crawling.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="discovery">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">LinkFinder</h3>
+          <span class="tag">Discovery</span>
+        </div>
+        <p class="body-6">Parses compiled JavaScript bundles to extract hidden internal API paths and admin routes.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="discovery">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">SecretFinder</h3>
+          <span class="tag">Discovery</span>
+        </div>
+        <p class="body-6">Scans client side scripts and configs for exposed API tokens, cloud credentials, and private keys.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="core">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Headers Analyzer</h3>
+          <span class="tag">Core Audit</span>
+        </div>
+        <p class="body-6">Audits HSTS, CSP, X Frame Options, X Content Type Options, Referrer Policy, and cookie flags.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="core">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">SSL Checker</h3>
+          <span class="tag">Core Audit</span>
+        </div>
+        <p class="body-6">Validates TLS 1.2/1.3 handshake security, cipher suites, certificate chains, and expiration dates.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Nuclei</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Executes fast template driven probing for known CVEs, exposed panels, and misconfigurations.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">SQLMap</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Tests candidate parameters and forms for boolean, error, and time based SQL injection.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Dalfox</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Performs context aware reflected and DOM Cross Site Scripting verification across inputs.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">FFUF</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Fuzzes web paths to uncover unlinked administrative directories, backups, and trace handlers.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">Corsy</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Evaluates Access Control Allow Origin policies for wildcard or reflected origin trust flaws.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">JWT Tool</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Inspects JSON Web Tokens for weak signing keys, none algorithm bypasses, and claim tampering.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="hunt">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">IDOR Checker</h3>
+          <span class="tag">Vuln Hunt</span>
+        </div>
+        <p class="body-6">Probes numeric and UUID object references across API endpoints for Broken Object Level Auth.</p>
+      </article>
+
+      <article class="engine-card" data-tilt data-engine-cat="ai">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 class="title-2">AI Deep Hunter</h3>
+          <span class="tag">Autonomous AI</span>
+        </div>
+        <p class="body-6">Synthesizes bespoke HTTP verification payloads tailored to discovered routes and captures real PoC evidence.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Built for every security role</span>
+      <h2 class="heading-3">One platform from code remediation to executive sign off.</h2>
+    </div>
+
+    <div class="grid-3">
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <div class="card-icon"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><rect x="32" y="48" width="192" height="160" rx="16"/><polyline points="80 96 120 128 80 160"/><line x1="136" y1="160" x2="176" y2="160"/></svg></div>
+          <h3 class="heading-5" style="margin-top: var(--sp-200); margin-bottom: var(--sp-100);">AppSec &amp; Engineering Teams</h3>
+          <p class="body-6">Stop sorting through raw scanner dumps. Open any finding for exact vulnerable versus safe code diffs, Nginx patch blocks, and cURL reproduction commands.</p>
+        </div>
+        <div class="card-meta-box">Outcome: faster patch cycles and zero guesswork</div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <div class="card-icon"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><polygon points="160 16 144 96 208 120 96 240 112 160 48 136 160 16"/></svg></div>
+          <h3 class="heading-5" style="margin-top: var(--sp-200); margin-bottom: var(--sp-100);">Pentesters &amp; Red Teams</h3>
+          <p class="body-6">Automate the initial recon, crawling, and CVE surface sweep across nineteen engines in one queue, freeing hours for manual business logic deep dives.</p>
+        </div>
+        <div class="card-meta-box">Outcome: complete surface coverage before manual testing</div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <div class="card-icon"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M200 224H56a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8h96l56 56v128a8 8 0 0 1-8 8Z"/><polyline points="152 32 152 88 208 88"/><line x1="96" y1="136" x2="160" y2="136"/><line x1="96" y1="168" x2="160" y2="168"/></svg></div>
+          <h3 class="heading-5" style="margin-top: var(--sp-200); margin-bottom: var(--sp-100);">CTOs &amp; Security Leads</h3>
+          <p class="body-6">Track security posture scores over time with Scan Diff comparisons, inspect clear attack chain risk narratives, and export dark executive PDF dossiers.</p>
+        </div>
+        <div class="card-meta-box">Outcome: verifiable proof of remediation progress</div>
+      </article>
+    </div>
+
+    <div style="margin-top: var(--sp-700);" data-reveal>
+      <h3 class="heading-4" style="margin-bottom: var(--sp-300);">Traditional Single Scanners vs. Orion Autonomous Pipeline</h3>
+      <div class="compare-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Single CLI Scanners</th>
+              <th>Orion Platform</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="body-4">Tool coordination</td>
+              <td class="body-6">Manual scripts piping files between tools</td>
+              <td class="body-5" style="color: #FFFFFF;">19 tools sequenced automatically in 5 phases</td>
+            </tr>
+            <tr>
+              <td class="body-4">False positive filtering</td>
+              <td class="body-6">Unverified status code pattern matching</td>
+              <td class="body-5" style="color: #FFFFFF;">AI Deep Hunter probes endpoints and verifies real PoCs</td>
+            </tr>
+            <tr>
+              <td class="body-4">Attack path visibility</td>
+              <td class="body-6">Flat table sorted by severity alone</td>
+              <td class="body-5" style="color: #FFFFFF;">Interactive Attack Graph linking leaks to crown jewels</td>
+            </tr>
+            <tr>
+              <td class="body-4">Remediation handoff</td>
+              <td class="body-6">Generic 1 sentence CVE descriptions</td>
+              <td class="body-5" style="color: #FFFFFF;">HTTP Request/Response, cURL, Python PoC, and code diffs</td>
+            </tr>
+            <tr>
+              <td class="body-4">Regression verification</td>
+              <td class="body-6">Manual diffing of old JSON outputs</td>
+              <td class="body-5" style="color: #FFFFFF;">Built in Scan Diff comparing closed vs. new findings</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tagline-section" aria-label="Core platform philosophy">
+  <div class="container">
+    <div class="tagline-wrap">
+      <p class="heading-2" data-tagline-reveal>
+        Stop reading flat lists of disconnected alerts. See the exact path an attacker takes from your public perimeter to your database.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised">
+  <div class="container">
+    <div class="showcase-split">
+      <div data-reveal>
+        <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Interactive Privacy Architecture</span>
+        <h2 class="heading-3" style="margin-bottom: var(--sp-200);">Data masking and self hosted control by default.</h2>
+        <p class="body-3">
+          Toggle between cloud AI reasoning with automated identifier masking and fully air gapped local Ollama inference.
+        </p>
+
+        <div class="phase-pills" role="tablist" aria-label="Privacy inference modes">
+          <button class="phase-pill active" role="tab" aria-selected="true" data-vault-mode="cloud">Cloud AI + Data Masking</button>
+          <button class="phase-pill" role="tab" aria-selected="false" data-vault-mode="ollama">Local Ollama (Offline)</button>
+        </div>
+
+        <div class="mask-stream">
+          <div class="mask-box">
+            <span class="caption-4 mono">Raw Local Context</span>
+            <div class="body-6 mono" id="mask-before" style="margin-top: var(--sp-75); color: var(--text-primary);">POST 192.168.10.42 / admin@acme.io</div>
+          </div>
+          <div class="mask-box">
+            <span class="caption-4 mono">Sanitized AI Output</span>
+            <div class="body-6 mono" id="mask-after" style="margin-top: var(--sp-75); color: var(--ok);">POST [MASKED_IP_01] / [MASKED_EMAIL]</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="art-card" data-reveal>
+        <div class="canvas-stage canvas-stage-vault">
+          <canvas id="vault-3d-canvas" aria-label="Interactive 3D cryptographic data masking vault"></canvas>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: var(--sp-100) var(--sp-75) 0;">
+          <span class="caption-4 mono" style="color: var(--ok);">SSRF Guard Active</span>
+          <span class="caption-5 mono">Private CIDRs Blocked by Default</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head center" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Plans</span>
+      <h2 class="heading-3">Start free. Scale when your attack surface grows.</h2>
+      <p class="body-3" style="margin-top: var(--sp-200);">
+        Every account starts with five monthly scans free. Upgrade anytime for all nineteen engines, extended AI Deep Hunter budgets, and team concurrency.
+      </p>
+    </div>
+
+    <div class="pricing-grid" data-reveal>
+      <div class="price-card" data-tilt>
+        <div class="price-header">
+          <div class="price-badge-row"><span class="caption-3 mono">Free</span></div>
+          <h3 class="heading-5">Free Starter</h3>
+          <div class="price-amount tabular"><span class="heading-3">$0</span><span class="caption-2">/ month</span></div>
+          <p class="caption-2">Essential web vulnerability assessment for individual developers.</p>
+        </div>
+        <ul class="price-list">
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> 5 scans per month</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> 4 core engines (Nmap, Headers, SSL, Katana)</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> Executive PDF reports</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> 1 concurrent scan</li>
+        </ul>
+        <a class="btn btn-secondary btn-block" href="/app/#/register">Start free scan</a>
+      </div>
+
+      <div class="price-card" data-tilt>
+        <div class="price-header">
+          <div class="price-badge-row"><span class="caption-3 mono">Starter</span></div>
+          <h3 class="heading-5">Pro Pentester</h3>
+          <div class="price-amount tabular"><span class="heading-3">$49</span><span class="caption-2">/ month</span></div>
+          <p class="caption-2">Full scanning toolkit with AI Deep Hunter and attack trees.</p>
+        </div>
+        <ul class="price-list">
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> 25 scans per month</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> 8 engines including Nuclei and TruffleHog</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> AI Deep Hunter and Attack Graph</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> PDF and CSV exports</li>
+        </ul>
+        <a class="btn btn-secondary btn-block" href="/app/#/register">Start with Starter</a>
+      </div>
+
+      <div class="price-card is-featured" data-tilt>
+        <div class="price-header">
+          <div class="price-badge-row">
+            <span class="caption-3 mono">Pro</span>
+            <span class="badge-square">Recommended</span>
+          </div>
+          <h3 class="heading-5">Security Team</h3>
+          <div class="price-amount tabular"><span class="heading-3">$149</span><span class="caption-2">/ month</span></div>
+          <p class="caption-2">Autonomous defense pipeline loaded with all nineteen security engines.</p>
+        </div>
+        <ul class="price-list">
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> 100 scans per month</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> All 19 specialized security engines</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> Priority queue and 5 concurrent scans</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> Full target recon and attack paths</li>
+        </ul>
+        <a class="btn btn-primary btn-block" href="/app/#/register">Start with Team</a>
+      </div>
+
+      <div class="price-card" data-tilt>
+        <div class="price-header">
+          <div class="price-badge-row"><span class="caption-3 mono">Enterprise</span></div>
+          <h3 class="heading-5">Enterprise Autonomous</h3>
+          <div class="price-amount tabular"><span class="heading-3">$499</span><span class="caption-2">/ month</span></div>
+          <p class="caption-2">Unlimited security scanning with Dark Web breach monitoring.</p>
+        </div>
+        <ul class="price-list">
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> Unlimited monthly scans</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> All 19 engines and 10 concurrent scans</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> Dark Web breach intelligence</li>
+          <li><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><polyline points="40 144 96 200 224 72"/></svg> Dedicated support and SLA</li>
+        </ul>
+        <a class="btn btn-secondary btn-block" href="/app/#/register">Launch Enterprise</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised" id="faq">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Questions and answers</span>
+      <h2 class="heading-3">Everything you need to know before running your first scan.</h2>
+    </div>
+
+    <div class="faq-search-wrap">
+      <label class="visually-hidden" for="faq-search">Search questions</label>
+      <input class="input" id="faq-search" type="search" placeholder="Filter questions by topic (AI, pricing, Docker, tools)...">
+    </div>
+
+    <div class="faq-grid">
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">Which scanning tools run inside Orion?</h3>
+        <p class="body-6">Orion orchestrates nineteen engines: Nmap, Nuclei, Httpx, Subfinder, Katana, GAU, Arjun, LinkFinder, SecretFinder, WhatWeb, SQLMap, Dalfox, FFUF, Corsy, JWT Tool, IDOR Checker, Headers Analyzer, SSL Checker, and AI Deep Hunter.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">How does AI Deep Hunter avoid false positives?</h3>
+        <p class="body-6">Instead of guessing from headers alone, AI Deep Hunter inspects crawled forms and parameters, sends real HTTP verification payloads, and attaches raw request and response evidence only when exploitation succeeds.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">What is included in the Free Starter tier?</h3>
+        <p class="body-6">Every new account gets five monthly scans at zero cost with core Nmap, Headers, SSL, and Katana checks plus executive PDF exports. No credit card is required to register.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">Can I run Orion completely self hosted on my own server?</h3>
+        <p class="body-6">Yes. The full platform ships as a Docker Compose stack with PostgreSQL, Redis, Celery workers, and local Ollama AI support so zero scan data leaves your private infrastructure.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">How does Orion prevent unauthorized scanning?</h3>
+        <p class="body-6">Every scan passes an authorization gate before execution and again inside the worker. Private CIDRs, loopback addresses, and cloud metadata IPs are blocked by SSRF protections unless explicitly configured for private labs.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">What does a vulnerability dossier contain?</h3>
+        <p class="body-6">Each finding opens a structured four tab dossier containing CVSS 3.1 vector scoring, MITRE ATT&amp;CK mapping, raw HTTP requests and responses, copyable cURL and Python PoC scripts, and safe code remediation diffs.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">How does Target Recon &amp; Surface Intel organize infrastructure data?</h3>
+        <p class="body-6">Target Recon separates open TCP ports, DNS A/MX/TXT zone records, subdomains, 7 HTTP security header checks, TLS certificate validity, and crawled endpoints into six dedicated tabs.</p>
+      </article>
+
+      <article class="faq-card" data-faq-item data-reveal>
+        <h3 class="title-2">How does Scan Diff measure remediation progress?</h3>
+        <p class="body-6">Select any two completed scans of the same asset and Scan Diff calculates security posture delta while grouping vulnerabilities into resolved, still open, and newly introduced items.</p>
+      </article>
+    </div>
+
+    <div id="faq-empty" class="note" style="display: none; margin-top: var(--sp-300);">
+      No matching questions found. Try clearing your filter or reach our team on the contact page.
+    </div>
+  </div>
+</section>
+
+<section class="section" id="team">
+  <div class="container">
+    <div class="section-head center" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>BadSectors Engineering</span>
+      <h2 class="heading-2">Built by the team behind Orion.</h2>
+      <p class="body-3" style="margin-top: var(--sp-200);">
+        Meet the builders who designed, engineered, and shipped the nineteen engine security pipeline and autonomous AI platform.
+      </p>
+    </div>
+
+    <div class="team-grid">
+      <article class="team-card" data-tilt data-reveal>
+        <div class="team-avatar" aria-hidden="true">MA</div>
+        <div>
+          <h3 class="title-2">Mazen Ashraf</h3>
+          <p class="caption-3 mono" style="margin-top: var(--sp-50); color: var(--accent-2);">Core Team</p>
+        </div>
+      </article>
+
+      <article class="team-card" data-tilt data-reveal>
+        <div class="team-avatar" aria-hidden="true">OA</div>
+        <div>
+          <h3 class="title-2">Omar Adel</h3>
+          <p class="caption-3 mono" style="margin-top: var(--sp-50); color: var(--accent-2);">Core Team</p>
+        </div>
+      </article>
+
+      <article class="team-card" data-tilt data-reveal>
+        <div class="team-avatar" aria-hidden="true">MS</div>
+        <div>
+          <h3 class="title-2">Mariam Sameh</h3>
+          <p class="caption-3 mono" style="margin-top: var(--sp-50); color: var(--accent-2);">Core Team</p>
+        </div>
+      </article>
+
+      <article class="team-card" data-tilt data-reveal>
+        <div class="team-avatar" aria-hidden="true">LE</div>
+        <div>
+          <h3 class="title-2">Loay Ezzat</h3>
+          <p class="caption-3 mono" style="margin-top: var(--sp-50); color: var(--accent-2);">Core Team</p>
+        </div>
+      </article>
+
+      <article class="team-card" data-tilt data-reveal>
+        <div class="team-avatar" aria-hidden="true">ME</div>
+        <div>
+          <h3 class="title-2">Mohamed Eid</h3>
+          <p class="caption-3 mono" style="margin-top: var(--sp-50); color: var(--accent-2);">Core Team</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="get-app">
+  <div class="container">
+    <div style="text-align: center; max-width: 700px; margin: 0 auto var(--sp-400);" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Cross-Platform Workspace</span>
+      <h2 class="heading-2" style="margin-bottom: var(--sp-150);">Install Orion as a Desktop or Mobile App</h2>
+      <p class="body-4">
+        Launch your security command center in a dedicated standalone window on Windows, macOS, Linux, Android, or iOS — one-click install directly from the web with automatic updates.
+      </p>
+    </div>
+
+    <div class="grid-3" data-reveal style="margin-bottom: var(--sp-300);">
+      <article class="card">
+        <div class="badge-square" style="margin-bottom: var(--sp-150);"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><rect x="32" y="48" width="192" height="136" rx="16"/><line x1="160" y1="224" x2="96" y2="224"/><line x1="128" y1="184" x2="128" y2="224"/></svg> Desktop App</div>
+        <h3 class="heading-4" style="margin-bottom: var(--sp-75);">Windows, macOS &amp; Linux</h3>
+        <p class="body-6">
+          Pin Orion directly to your Taskbar or Dock in a clean native-like window powered by Chrome, Edge, or Brave — zero browser tab clutter while inspecting multi-hop attack maps.
+        </p>
+      </article>
+
+      <article class="card">
+        <div class="badge-square" style="margin-bottom: var(--sp-150);"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><rect x="64" y="24" width="128" height="208" rx="16"/><line x1="120" y1="196" x2="136" y2="196"/></svg> Mobile App</div>
+        <h3 class="heading-4" style="margin-bottom: var(--sp-75);">Android &amp; iOS Home Screen</h3>
+        <p class="body-6">
+          Monitor live AI Deep Hunter scan progress, receive critical vulnerability alerts, and review executive PDF briefs seamlessly from your phone or tablet.
+        </p>
+      </article>
+
+      <article class="card">
+        <div class="badge-square" style="margin-bottom: var(--sp-150);"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M216 152v48a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16v-48"/><polyline points="80 112 128 160 176 112"/><line x1="128" y1="40" x2="128" y2="160"/></svg> 1-Click Installer</div>
+        <h3 class="heading-4" style="margin-bottom: var(--sp-75);">Instant Setup, Always Updated</h3>
+        <p class="body-6">
+          Click the Install App button inside Orion (or below) to add it to your device in seconds. No manual installers, no DMG/EXE maintenance required.
+        </p>
+      </article>
+    </div>
+
+    <div style="display: flex; justify-content: center; gap: var(--sp-150); flex-wrap: wrap;" data-reveal>
+      <a class="btn btn-primary btn-lg" href="/app/?install=1">
+        <svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M216 152v48a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16v-48"/><polyline points="80 112 128 160 176 112"/><line x1="128" y1="40" x2="128" y2="160"/></svg> Download / Install App Now
+      </a>
+      <a class="btn btn-secondary btn-lg" href="./download.html">
+        View Desktop, Mobile &amp; Docker options
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="cta-band" data-reveal>
+      <span class="eyebrow" style="margin-bottom: 0;"><span class="eyebrow-dot" aria-hidden="true"></span>Ready to assess</span>
+      <h2 class="heading-2" style="max-width: 680px;">Know what is exposed before someone else finds it.</h2>
+      <p class="body-3" style="max-width: 560px;">
+        Create an account in seconds with email OTP verification and launch your first five phase security assessment for free.
+      </p>
+      <a class="btn btn-primary btn-lg" href="/app/#/register">
+        <svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><line x1="40" y1="128" x2="216" y2="128"/><polyline points="144 56 216 128 144 200"/></svg> Start free scan
+      </a>
+    </div>
+  </div>
+</section>
+
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom: var(--sp-200);">
+          <img src="./assets/img/orion-logo.png" alt="Orion Security logo">
+          <span>Orion</span>
+        </a>
+        <p class="body-6" style="max-width: 34ch; margin-bottom: var(--sp-200);">
+          Autonomous security assessment built by the BadSectors Team. 19 integrated engines, live attack path graphing, and self hosted Docker deployment.
+        </p>
+        <a class="nav-gh" href="https://github.com/badsectors4u-arch/orion.ai" target="_blank" rel="noopener" aria-label="Orion on GitHub"><svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M119.83 56A52 52 0 0 0 76 32a51.92 51.92 0 0 0-3.49 44.7A49.28 49.28 0 0 0 64 104v8a48 48 0 0 0 48 48h48a48 48 0 0 0 48-48v-8a49.28 49.28 0 0 0-8.51-27.3A51.92 51.92 0 0 0 196 32a52 52 0 0 0-43.83 24Z"/><path d="M104 232v-36a32 32 0 0 1 64 0v36"/><path d="M104 208H72a32 32 0 0 1-32-32 32 32 0 0 0-32-32"/></svg></a>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="title-5" style="color: var(--text-muted);">Platform</h4>
+        <ul>
+          <li><a href="./features.html">Features</a></li>
+          <li><a href="./pricing.html">Pricing</a></li>
+          <li><a href="./download.html">Deployment</a></li>
+          <li><a href="./changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="title-5" style="color: var(--text-muted);">Resources</h4>
+        <ul>
+          <li><a href="./docs.html">Documentation</a></li>
+          <li><a href="./blog/">Blog</a></li>
+          <li><a href="./about.html">About BadSectors</a></li>
+          <li><a href="./contact.html">Contact</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="title-5" style="color: var(--text-muted);">Legal</h4>
+        <ul>
+          <li><a href="./legal/terms.html">Terms of Service</a></li>
+          <li><a href="./legal/privacy.html">Privacy Policy</a></li>
+          <li><a href="./legal/acceptable-use.html">Acceptable Use Policy</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <small class="caption-5">&copy; <span data-year></span> BadSectors Team. Orion is provided for authorized security testing only.</small>
+      <small class="caption-5">Built in Cairo</small>
+    </div>
+  </div>
+</footer>
+
+<script src="./assets/js/main.js?v=ff2370bd03"></script>
+<script src="./assets/js/orion-3d.js?v=ff2370bd03"></script>
+
+</body>
+</html>

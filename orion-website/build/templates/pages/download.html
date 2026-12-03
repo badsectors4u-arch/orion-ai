@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Download & Deployment — Orion{% endblock %}
+{% block description %}Install Orion as a Desktop or Mobile app in one click, launch on our managed cloud, or deploy self hosted via Docker Compose.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Download &amp; Deployment</span>
+    <h1 class="heading-1 page-head-title">Install on Desktop &amp; Mobile, or host on your server.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Add Orion directly to Windows, macOS, Linux, Android, or iOS as a standalone app in one click, or run the complete nineteen engine stack on your own server via Docker Compose.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="tab-group" role="tablist" aria-label="Deployment method">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab-target="app">Desktop &amp; Mobile App</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab-target="cloud">Managed Cloud (Instant)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab-target="docker">Self Hosted (Docker Compose)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab-target="local">Local AI (Ollama)</button>
+    </div>
+
+    <div data-tab-panel="app" class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-300); margin-bottom: var(--sp-300);">
+        <div style="max-width: 640px;">
+          <span class="badge-square" style="margin-bottom: var(--sp-100);">{{ icon("download") }} Standalone PWA App</span>
+          <h2 class="heading-4" style="margin-bottom: var(--sp-75);">Install Orion for Desktop &amp; Mobile</h2>
+          <p class="body-6">
+            Run Orion outside browser tabs with a dedicated app icon on Windows, macOS, Linux, Android, and iPhone/iPad. Includes native-style windowing, instant startup, and automatic updates.
+          </p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/app/?install=1">{{ icon("download") }} Install App Now</a>
+      </div>
+      <div class="grid-3">
+        <div class="card" style="background: rgba(255,255,255,0.02);">
+          <h3 class="title-2" style="margin-bottom: var(--sp-75);">{{ icon("desktop") }} Windows / macOS / Linux</h3>
+          <p class="body-6">Click <b>Install App Now</b> or use the <b>Install Orion App</b> icon inside the Orion top toolbar in Chrome, Edge, or Brave.</p>
+        </div>
+        <div class="card" style="background: rgba(255,255,255,0.02);">
+          <h3 class="title-2" style="margin-bottom: var(--sp-75);">{{ icon("mobile") }} Android</h3>
+          <p class="body-6">Open Orion in Chrome or Edge on Android and tap <b>Install App</b> or menu &rarr; <b>Add to Home screen</b>.</p>
+        </div>
+        <div class="card" style="background: rgba(255,255,255,0.02);">
+          <h3 class="title-2" style="margin-bottom: var(--sp-75);">{{ icon("mobile") }} iPhone &amp; iPad</h3>
+          <p class="body-6">Open <b>orion1.me/app</b> in Safari, tap <b>Share</b>, and choose <b>Add to Home Screen</b> for a full-screen iOS app.</p>
+        </div>
+      </div>
+    </div>
+
+    <div data-tab-panel="cloud" class="card" style="display: none;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-300);">
+        <div style="max-width: 620px;">
+          <span class="badge-square" style="margin-bottom: var(--sp-100);">Live now</span>
+          <h2 class="heading-4" style="margin-bottom: var(--sp-75);">Orion Cloud Assessment Platform</h2>
+          <p class="body-6">
+            Zero installation required. Sign up with email verification, authorize your domain, and execute Nmap, Nuclei, Katana, SQLMap, and AI Deep Hunter immediately from your browser.
+          </p>
+        </div>
+        <a class="btn btn-primary btn-lg" href="/app/#/register">{{ icon("arrow") }} Start free scan</a>
+      </div>
+    </div>
+
+    <div data-tab-panel="docker" class="card" style="display: none;">
+      <div style="display: flex; flex-direction: column; gap: var(--sp-200);">
+        <div>
+          <span class="badge-square" style="margin-bottom: var(--sp-100);">Open Source Stack</span>
+          <h2 class="heading-4" style="margin-bottom: var(--sp-75);">Self Hosted via Docker Compose</h2>
+          <p class="body-6">
+            Runs the FastAPI backend, Celery scanner workers, PostgreSQL, Redis, and all nineteen tools inside isolated containers on your own Linux or Docker host.
+          </p>
+        </div>
+        <pre><code>git clone https://github.com/badsectors4u-arch/orion.ai.git
+cd orion.ai
+cp .env.example .env
+./scripts/run_platform.sh</code></pre>
+        <div>
+          <a class="btn btn-secondary" href="{{ base }}docs.html">Read full setup guide</a>
+        </div>
+      </div>
+    </div>
+
+    <div data-tab-panel="local" class="card" style="display: none;">
+      <div style="display: flex; flex-direction: column; gap: var(--sp-200);">
+        <div>
+          <span class="badge-square" style="margin-bottom: var(--sp-100);">Air Gapped Ready</span>
+          <h2 class="heading-4" style="margin-bottom: var(--sp-75);">Offline AI Reasoning via Ollama</h2>
+          <p class="body-6">
+            Keep 100% of scan outputs, HTTP evidence, and vulnerability reasoning inside your private network by pointing Orion's Universal AI Adapter to a local Ollama model.
+          </p>
+        </div>
+        <pre><code>OLLAMA_HOST=0.0.0.0 ollama serve
+ollama pull deepseek-r1:14b</code></pre>
+        <div>
+          <a class="btn btn-secondary" href="{{ base }}docs.html#ai">Configure local AI provider</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

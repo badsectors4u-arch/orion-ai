@@ -1,0 +1,34 @@
+{
+  "id": "/app/",
+  "name": "Orion Security Assessment",
+  "short_name": "Orion AI",
+  "description": "Autonomous AI-powered security assessment, attack path intelligence, and posture workspace.",
+  "start_url": "/app/#/",
+  "scope": "/app/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "theme_color": "#0A0E1A",
+  "background_color": "#070B17",
+  "categories": ["security", "developer", "utilities"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

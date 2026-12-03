@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Documentation — Orion{% endblock %}
+{% block description %}Use Orion in the cloud or install locally with Docker Compose, configure secrets, connect an AI provider, and run your first five phase scan.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Documentation</span>
+    <h1 class="heading-1 page-head-title">Get Orion running in minutes.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Follow the cloud quickstart to run scans from your browser right now, or follow the Docker Compose guide to deploy Orion on your own infrastructure.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="docs-layout">
+      <nav class="docs-toc" aria-label="Documentation sections">
+        <a href="#cloud" class="active">Cloud Quickstart</a>
+        <a href="#requirements">System Requirements</a>
+        <a href="#install">Self Hosted Install</a>
+        <a href="#secrets">Configure Secrets</a>
+        <a href="#ai">Connect an AI Provider</a>
+        <a href="#first-scan">Run Your First Scan</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </nav>
+
+      <div class="prose">
+        <h2 id="cloud" class="heading-4">Cloud Quickstart</h2>
+        <p class="body-3">Create an account on the live Orion platform, verify your email with the OTP code, add an authorized domain or IP under Assets, and launch a full five phase security scan immediately.</p>
+        <div>
+          <a class="btn btn-primary" href="/app/#/register">{{ icon("arrow") }} Start free scan</a>
+        </div>
+
+        <h2 id="requirements" class="heading-4">System Requirements (Self Hosted)</h2>
+        <ul>
+          <li>Docker and Docker Compose on Linux, macOS, or Windows.</li>
+          <li>4 GB RAM minimum, 8 GB recommended, plus extra memory if running local Ollama models.</li>
+          <li>An authorized scan target. Orion rejects private CIDRs and localhost targets by default via SSRF protection.</li>
+        </ul>
+
+        <h2 id="install" class="heading-4">Self Hosted Installation</h2>
+        <p class="body-3">Clone the repository and copy the example environment configuration:</p>
+        <pre><code>git clone https://github.com/badsectors4u-arch/orion.ai.git
+cd orion.ai
+cp .env.example .env</code></pre>
+        <p class="body-3">Start the backend API, Celery scanner workers, PostgreSQL, Redis, and Nginx frontend:</p>
+        <pre><code># macOS / Linux
+./scripts/run_platform.sh
+
+# Windows
+scripts\run_platform.bat</code></pre>
+        <div class="note">First boot builds the scanner worker image containing Nmap, Nuclei, Katana, Subfinder, SQLMap, and the nineteen Python security engines.</div>
+
+        <h2 id="secrets" class="heading-4">Configure Secrets</h2>
+        <p class="body-3">Set strong values for these two required environment variables before your first boot:</p>
+        <pre><code>POSTGRES_PASSWORD=change_me_to_random_string
+SECRET_KEY=change_me_to_long_random_secret</code></pre>
+        <div class="note">PostgreSQL applies <code>POSTGRES_PASSWORD</code> only when initializing an empty data volume. If you change it later, reset the volume with <code>docker compose down -v</code> before restarting.</div>
+
+        <h2 id="ai" class="heading-4">Connect an AI Provider</h2>
+        <p class="body-3">Choose how Orion powers AI Deep Hunter and attack path correlation inside Settings:</p>
+        <ul>
+          <li><strong>Managed Cloud</strong> using your configured OpenRouter or DeepSeek API key.</li>
+          <li><strong>Custom OpenAI Compatible</strong> endpoint with your own base URL, model name, and key.</li>
+          <li><strong>Local Ollama</strong> running privately on your own hardware so zero scan data leaves your network.</li>
+        </ul>
+
+        <h2 id="first-scan" class="heading-4">Run Your First Scan</h2>
+        <ol>
+          <li>Sign in to the dashboard and register an authorized target under Assets.</li>
+          <li>Launch a scan and monitor live progress across all five execution phases.</li>
+          <li>Open Scan Reports &amp; Dossiers once completed to inspect Overview, Vulnerabilities, Attack Graph, and Target Recon tabs.</li>
+          <li>Export dark themed PDF dossiers or compare consecutive scans with Scan Diff.</li>
+        </ol>
+
+        <h2 id="troubleshooting" class="heading-4">Troubleshooting</h2>
+        <p class="body-3"><strong>Empty response or 502 error locally?</strong> Inspect container logs via <code>docker compose logs backend</code> to confirm PostgreSQL and Redis credentials match your environment file.</p>
+        <p class="body-3">Still blocked? Open an issue on <a href="https://github.com/badsectors4u-arch/orion.ai/issues" target="_blank" rel="noopener">GitHub</a> or contact our team.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

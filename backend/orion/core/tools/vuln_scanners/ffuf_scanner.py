@@ -7,12 +7,15 @@ Wraps the `ffuf` binary with an asynchronous fallback fuzzer.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 from typing import Any, Optional
+from urllib.parse import urljoin
 
 import httpx
 from orion.core.schemas import SanitizedTarget, VulnerabilityItem
@@ -26,17 +29,38 @@ TOP_SENSITIVE_PATHS = [
     ("backup.sql", "Exposed Database Dump (backup.sql)", "critical"),
     ("dump.sql", "Exposed SQL Dump File", "critical"),
     ("config.php.bak", "Exposed Configuration Backup", "high"),
-    ("admin/", "Exposed Administrative Console", "low"),
-    ("administrator/", "Administrative Portal", "low"),
+    ("ftp/", "Exposed FTP / File Directory Listing (/ftp)", "high"),
+    ("encryptionkeys/", "Exposed Encryption Keys Directory", "high"),
+    ("encryptionkeys/jwt.pub", "Exposed JWT Public Signing Key (/encryptionkeys/jwt.pub)", "medium"),
+    ("support/logs", "Exposed Support & Server Access Logs (/support/logs)", "high"),
+    ("backup/", "Exposed Backup Directory Listing (/backup)", "high"),
+    ("backups/", "Exposed Backups Directory Listing (/backups)", "high"),
+    ("metrics", "Exposed Prometheus Application Metrics (/metrics)", "medium"),
+    ("rest/admin/application-configuration", "Exposed Internal Application Configuration", "high"),
+    ("package.json", "Exposed Node.js Manifest & Dependency Tree (package.json)", "low"),
+    ("composer.json", "Exposed PHP Composer Dependency Manifest (composer.json)", "low"),
+    ("docker-compose.yml", "Exposed Docker Compose Infrastructure File", "high"),
+    ("Dockerfile", "Exposed Container Build Definition (Dockerfile)", "medium"),
+    ("terraform.tfstate", "Exposed Terraform State & Cloud Secrets", "critical"),
+    ("api-docs/", "Exposed Swagger / OpenAPI Documentation", "low"),
+    ("actuator/env", "Spring Boot Environment Variables Disclosure", "critical"),
+    ("graphql", "Exposed GraphQL Introspection / Endpoint (/graphql)", "low"),
     ("phpmyadmin/", "phpMyAdmin Database Manager", "high"),
     ("server-status", "Apache HTTP Server-Status Page", "medium"),
+    ("phpinfo.php", "Exposed PHPInfo Diagnostics Page", "medium"),
     ("swagger-ui.html", "Exposed Swagger API Documentation", "low"),
     ("api/swagger.json", "Exposed Swagger JSON Definition", "low"),
+    (".well-known/security.txt", "Security Policy Disclosure (.well-known/security.txt)", "info"),
     (".DS_Store", "macOS .DS_Store Metadata File", "low"),
     ("web.config", "IIS web.config Configuration File", "medium"),
     ("crossdomain.xml", "Overly Permissive Flash crossdomain.xml", "low"),
     ("robots.txt", "Robots.txt Information Disclosure", "info"),
 ]
+
+SENSITIVE_LISTING_FILE_RE = re.compile(
+    r"(?:\.bak|\.sql|\.env|\.key|\.pub|\.pem|\.kdbx|\.log|\.md|\.gg|\.ya?ml|\.zip|\.tar\.gz|passwd|shadow|config|secret|backup|acquisit|access\.log)",
+    re.I,
+)
 
 
 class FfufScanner(ToolInterface):
@@ -136,27 +160,205 @@ class FfufScanner(ToolInterface):
         base = target.url.rstrip("/")
 
         async with httpx.AsyncClient(verify=False, timeout=5.0, follow_redirects=False) as client:
+            # Capture SPA catch-all / soft-404 baseline so client-side routers don't create false path exposures
+            soft404_len = -1
+            soft404_sample = ""
+            soft404_is_html = False
+            try:
+                nf_resp = await client.get(f"{base}/orion_soft404_baseline_91827")
+                if nf_resp.status_code == 200:
+                    soft404_len = len(nf_resp.text)
+                    soft404_sample = nf_resp.text[:300].strip()
+                    soft404_is_html = "<html" in nf_resp.text.lower() or "<!doctype html" in nf_resp.text.lower()
+            except Exception:
+                pass
+
+            content_validators = {
+                ".env": lambda t: any(k in t for k in ("DB_", "APP_KEY=", "SECRET", "PASSWORD=", "API_KEY=")),
+                ".git/HEAD": lambda t: "ref:" in t.lower(),
+                "backup.sql": lambda t: any(k in t.upper() for k in ("CREATE TABLE", "INSERT INTO", "DROP TABLE", "SQLITE")),
+                "dump.sql": lambda t: any(k in t.upper() for k in ("CREATE TABLE", "INSERT INTO", "DROP TABLE", "SQLITE")),
+                "config.php.bak": lambda t: "<?php" in t.lower() or "define(" in t.lower(),
+                "ftp/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /")),
+                "encryptionkeys/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /", "jwt.pub", ".key")),
+                "encryptionkeys/jwt.pub": lambda t: "BEGIN PUBLIC KEY" in t or "BEGIN RSA PUBLIC KEY" in t,
+                "support/logs": lambda t: any(k in t.lower() for k in ("listing directory", "index of /", "access.log", "error.log")),
+                "backup/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /")),
+                "backups/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /")),
+                "metrics": lambda t: ("# help " in t.lower() or "# type " in t.lower()) and "<html" not in t.lower(),
+                "rest/admin/application-configuration": lambda t: '"config"' in t.lower() and "<html" not in t.lower(),
+                "package.json": lambda t: '"dependencies"' in t.lower() and '"name"' in t.lower() and "<html" not in t.lower(),
+                "composer.json": lambda t: ('"require"' in t.lower() or '"name"' in t.lower()) and "<html" not in t.lower(),
+                "docker-compose.yml": lambda t: "services:" in t.lower() and "<html" not in t.lower(),
+                "Dockerfile": lambda t: "FROM " in t and "<html" not in t.lower(),
+                "terraform.tfstate": lambda t: '"resources"' in t.lower() and '"terraform_version"' in t.lower() and "<html" not in t.lower(),
+                "api-docs/": lambda t: "swagger" in t.lower(),
+                "actuator/env": lambda t: "propertysources" in t.lower() and "<html" not in t.lower(),
+                "graphql": lambda t: any(k in t.lower() for k in ("graphiql", "graphql", '"errors"', '"data"')) and "app-root" not in t.lower(),
+                "phpinfo.php": lambda t: "php version" in t.lower() or "phpinfo()" in t.lower(),
+                ".well-known/security.txt": lambda t: ("contact:" in t.lower() or "encryption:" in t.lower()) and "<html" not in t.lower(),
+                ".ds_store": lambda t: "<html" not in t.lower(),
+                ".DS_Store": lambda t: "<html" not in t.lower(),
+                "web.config": lambda t: "<configuration" in t.lower() or "<system.web" in t.lower(),
+                "crossdomain.xml": lambda t: "<cross-domain-policy" in t.lower(),
+                "robots.txt": lambda t: ("user-agent:" in t.lower() or "disallow:" in t.lower()) and "<html" not in t.lower(),
+                "swagger-ui.html": lambda t: "swagger" in t.lower(),
+                "api/swagger.json": lambda t: '"swagger"' in t.lower() or '"openapi"' in t.lower() or '"paths"' in t.lower(),
+            }
+
+            def _is_soft404_match(resp_body: str) -> bool:
+                if soft404_len < 0:
+                    return False
+                prefix = resp_body[:300].strip()
+                if prefix == soft404_sample:
+                    return True
+                is_html_doc = "<html" in resp_body.lower() or "<!doctype html" in resp_body.lower()
+                return (
+                    is_html_doc
+                    and soft404_is_html
+                    and prefix[:120] == soft404_sample[:120]
+                    and abs(len(resp_body) - soft404_len) < 80
+                )
+
+            discovered_dirs: list[tuple[str, str]] = []
+            seen_urls: set[str] = set()
+            consecutive_503 = 0
             for path, title, severity in TOP_SENSITIVE_PATHS:
                 test_url = f"{base}/{path}"
                 try:
                     resp = await client.get(test_url)
-                    if resp.status_code in [200, 301, 302]:
+                    if resp.status_code in (429, 503):
+                        consecutive_503 += 1
+                        if consecutive_503 == 1:
+                            await asyncio.sleep(2.5)
+                        if consecutive_503 >= 5:
+                            break
+                        continue
+                    consecutive_503 = 0
+                    if resp.status_code not in (200, 301, 302):
+                        continue
+                    if resp.status_code == 200:
+                        body = resp.text
+                        if _is_soft404_match(body):
+                            continue
+                        validator = content_validators.get(path)
+                        if validator and not validator(body):
+                            continue
+                        if any(k in body.lower() for k in ("listing directory", "index of /")):
+                            discovered_dirs.append((test_url, body))
+
+                    seen_urls.add(test_url)
+                    vulns.append(
+                        self.make_vuln(
+                            title=title if title else f"Exposed File/Directory: /{path}",
+                            severity=severity,
+                            service="http",
+                            port=target.effective_port,
+                            cve_id="CWE-548" if path.endswith("/") else "CWE-200",
+                            cvss_score=7.5 if severity == "high" else (9.1 if severity == "critical" else 5.3),
+                            description=(
+                                f"Direct HTTP probe returned confirmed status {resp.status_code} for non-SPA resource: {test_url}"
+                            ),
+                            remediation_steps=[
+                                "Disable public directory listing and restrict access to internal configuration, metrics, and backup paths."
+                            ],
+                        )
+                    )
+                except Exception:
+                    pass
+
+            # Generically inspect exposed backup/key/log/config artifacts linked inside open directory listings
+            reported_null_byte = False
+            for dir_url, dir_html in discovered_dirs[:4]:
+                if consecutive_503 >= 4:
+                    break
+                hrefs = re.findall(r'href=["\']([^"\']+)["\']', dir_html, re.I)
+                child_count = 0
+                for href in hrefs:
+                    if child_count >= 14 or consecutive_503 >= 4:
+                        break
+                    clean_href = href.strip()
+                    if not clean_href or clean_href.startswith(("?", "#", "mailto:", "http://", "https://")) or clean_href in ("/", "../", ".."):
+                        continue
+                    if not SENSITIVE_LISTING_FILE_RE.search(clean_href):
+                        continue
+                    child_url = urljoin(dir_url if dir_url.endswith("/") else dir_url + "/", clean_href.lstrip("/"))
+                    if child_url in seen_urls or not child_url.startswith(base):
+                        continue
+                    try:
+                        c_resp = await client.get(child_url)
+                        if c_resp.status_code in (429, 503):
+                            consecutive_503 += 1
+                            continue
+                        consecutive_503 = 0
+                        actual_url = child_url
+                        c_body = ""
+                        via_null_byte = False
+
+                        if c_resp.status_code == 403:
+                            for nb_ext in ("%2500.md", "%2500.pdf"):
+                                nb_url = f"{child_url}{nb_ext}"
+                                nb_resp = await client.get(nb_url)
+                                if nb_resp.status_code == 200 and len(nb_resp.text) >= 10 and not _is_soft404_match(nb_resp.text):
+                                    actual_url = nb_url
+                                    c_body = nb_resp.text
+                                    via_null_byte = True
+                                    break
+                        elif c_resp.status_code == 200 and len(c_resp.text) >= 10:
+                            c_body = c_resp.text
+
+                        if not c_body or _is_soft404_match(c_body):
+                            continue
+                        seen_urls.add(child_url)
+                        child_count += 1
+                        fname = clean_href.rstrip("/").rsplit("/", 1)[-1]
+                        if via_null_byte and not reported_null_byte:
+                            reported_null_byte = True
+                            vulns.append(
+                                self.make_vuln(
+                                    title=f"Poison Null Byte Extension Filter Bypass on '{fname}'",
+                                    severity="high",
+                                    service="http",
+                                    port=target.effective_port,
+                                    cve_id="CWE-158",
+                                    cvss_score=8.2,
+                                    description=(
+                                        f"Direct access to `{child_url}` returned HTTP 403 Forbidden, but appending URL-encoded null byte "
+                                        f"extension `{actual_url}` bypassed server extension enforcement and returned HTTP 200 ({len(c_body)} bytes)."
+                                    ),
+                                    remediation_steps=[
+                                        "Validate canonicalized file paths and reject null bytes (%00 / %2500) prior to extension allowlist checks.",
+                                        "Store sensitive artifacts and backups outside publicly routable directories."
+                                    ],
+                                )
+                            )
+                        low_h = clean_href.lower()
+                        if any(x in low_h for x in (".env", ".sql", ".kdbx", ".key", ".pem")):
+                            c_sev, c_cvss, c_lbl = "critical", 9.1, "Sensitive Key / Database / Backup Artifact"
+                        elif any(x in low_h for x in (".bak", ".log", ".pub")):
+                            c_sev, c_cvss, c_lbl = "high", 7.5, "Backup / Log / Key Disclosure"
+                        else:
+                            c_sev, c_cvss, c_lbl = "medium", 5.8, "Internal File Exposure"
                         vulns.append(
                             self.make_vuln(
-                                title=f"Exposed File/Directory: /{path}",
-                                severity=severity,
+                                title=f"Exposed {c_lbl}: {fname}",
+                                severity=c_sev,
                                 service="http",
                                 port=target.effective_port,
+                                cve_id="CWE-538" if ".bak" in low_h else "CWE-200",
+                                cvss_score=c_cvss,
                                 description=(
-                                    f"Direct HTTP probe returned status {resp.status_code} for path: {test_url}"
+                                    f"Open directory listing at `{dir_url}` exposed sensitive file `{actual_url}` "
+                                    f"(HTTP 200, {len(c_body)} bytes{', retrieved via null-byte bypass' if via_null_byte else ''})."
                                 ),
                                 remediation_steps=[
-                                    "Ensure web server forbids listing and downloading of sensitive administrative and backup files."
+                                    "Remove backup files, package archives, logs, and cryptographic material from publicly served folders.",
+                                    "Disable autoindex/directory listing across all web routes."
                                 ],
                             )
                         )
-                except Exception:
-                    pass
+                    except Exception:
+                        pass
 
         return vulns
 

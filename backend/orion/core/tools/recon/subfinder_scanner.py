@@ -147,16 +147,29 @@ class SubfinderScanner(ToolInterface):
             except Exception:
                 pass
 
-            # HTTP probe
-            if resolved_ip:
+            # HTTP probe only against validated public IPs (never probe localhost/metadata/private ranges)
+            from orion.core.ssrf_guard import _is_never_allowed_ip, async_ssrf_event_hooks
+            from orion.core.input_sanitizer import is_private_ip
+
+            if resolved_ip and not _is_never_allowed_ip(resolved_ip) and not is_private_ip(resolved_ip):
                 try:
-                    async with httpx.AsyncClient(verify=False, timeout=3.0) as client:
+                    async with httpx.AsyncClient(
+                        verify=False,
+                        timeout=3.0,
+                        follow_redirects=False,
+                        event_hooks=async_ssrf_event_hooks(allow_private=False),
+                    ) as client:
                         resp = await client.head(f"https://{sub}")
                         status_code = resp.status_code
                         is_alive = True
                 except Exception:
                     try:
-                        async with httpx.AsyncClient(verify=False, timeout=3.0) as client:
+                        async with httpx.AsyncClient(
+                            verify=False,
+                            timeout=3.0,
+                            follow_redirects=False,
+                            event_hooks=async_ssrf_event_hooks(allow_private=False),
+                        ) as client:
                             resp = await client.head(f"http://{sub}")
                             status_code = resp.status_code
                             is_alive = True

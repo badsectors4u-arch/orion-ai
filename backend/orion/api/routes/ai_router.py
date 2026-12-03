@@ -16,42 +16,59 @@ from sqlalchemy.orm import Session
 
 from orion.ai.analyst import chat, get_sanitizer
 from orion.ai.universal_ai_adapter import UniversalAIAdapter
-from orion.api.deps import get_current_user
+from orion.api.deps import require_permission
 from orion.models.database import Scan, User, get_db
 from orion.models.schemas import ChatRequest, ChatResponse
+from orion.ratelimit import rate_limit_dep
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ai", tags=["AI Security Copilot"])
 
 
-def _build_scan_context(scan: Scan) -> Dict[str, Any]:
+def _build_scan_context(scan: Scan, db: Optional[Session] = None) -> Dict[str, Any]:
     """Serializes scan findings and targets into an LLM-digestible context window."""
     vulns_summary = []
-    for v in scan.vulnerabilities[:15]:  # Include top 15 findings to avoid context overflow
-        vulns_summary.append({
-            "title": v.title,
-            "severity": v.severity,
-            "service": v.service,
-            "port": v.port,
-            "cve_id": v.cve_id,
-            "cvss_score": v.cvss_score,
-        })
+    vulns = getattr(scan, "vulnerabilities", [])
+    if not vulns and db:
+        from orion.models import Finding, FindingSighting
+        findings = db.query(Finding).join(FindingSighting, FindingSighting.finding_id == Finding.id).filter(FindingSighting.scan_id == scan.id).all()
+        for f in findings[:15]:
+            vulns_summary.append({
+                "title": f.title,
+                "severity": f.severity,
+                "service": "http",
+                "port": f.port,
+                "cve_id": f.cve,
+                "cvss_score": None,
+            })
+        total_vulns = len(findings)
+    else:
+        for v in vulns[:15]:
+            vulns_summary.append({
+                "title": v.title,
+                "severity": v.severity,
+                "service": getattr(v, "service", "http"),
+                "port": getattr(v, "port", None),
+                "cve_id": getattr(v, "cve_id", None),
+                "cvss_score": getattr(v, "cvss_score", None),
+            })
+        total_vulns = len(vulns)
 
     return {
-        "target": scan.target_url,
+        "target": getattr(scan, "target", getattr(scan, "target_url", "")),
         "scan_id": str(scan.id),
-        "scan_type": scan.scan_type,
-        "risk_score": scan.risk_score,
-        "total_vulnerabilities": len(scan.vulnerabilities),
+        "scan_type": getattr(scan, "kind", getattr(scan, "scan_type", "full")),
+        "risk_score": getattr(scan, "risk_score", None),
+        "total_vulnerabilities": total_vulns,
         "vulnerabilities": vulns_summary,
     }
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, dependencies=[Depends(rate_limit_dep("ai_chat", limit=25, window_seconds=60))])
 async def security_copilot_chat(
     payload: ChatRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("findings:read")),
     db: Session = Depends(get_db),
 ):
     """
@@ -66,7 +83,7 @@ async def security_copilot_chat(
     if payload.scan_id:
         scan = (
             db.query(Scan)
-            .filter(Scan.id == payload.scan_id, Scan.user_id == current_user.id)
+            .filter(Scan.id == payload.scan_id, Scan.org_id == current_user.org_id)
             .first()
         )
         if not scan:
@@ -74,7 +91,7 @@ async def security_copilot_chat(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Scan session '{payload.scan_id}' not found or access denied.",
             )
-        scan_context = _build_scan_context(scan)
+        scan_context = _build_scan_context(scan, db)
 
     # Prepare user-specific AI adapter if custom settings configured
     adapter: Optional[UniversalAIAdapter] = None
@@ -105,9 +122,9 @@ async def security_copilot_chat(
             references=reply.references,
         )
     except Exception as exc:
-        logger.error(f"Error executing AI security copilot chat: {exc}")
+        logger.error("Error executing AI security copilot chat: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"AI Copilot failed to process message: {str(exc)}",
+            detail="AI Copilot could not process your request right now. Please try again.",
         )
 
