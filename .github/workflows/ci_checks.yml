@@ -1,8 +1,9 @@
 name: CI
 on:
   push:
-    branches: ["**"]
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -12,8 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  tests:
-    name: tests
+  backend-check:
+    name: backend-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,8 +26,8 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - run: pytest tests -q
 
-  ui:
-    name: ui (build + browser tests)
+  frontend-check:
+    name: frontend-check
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,17 +51,18 @@ jobs:
   dependency-audit:
     name: dependency-audit
     runs-on: ubuntu-latest
-    continue-on-error: true   # informational for now: shows known-vulnerable packages
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install pip-audit
-      - run: pip-audit -r backend/requirements.txt
+      - name: Audit Python dependencies (advisory)
+        continue-on-error: true
+        run: pip-audit -r backend/requirements.txt
 
-  docker-smoke:
-    name: docker-smoke
+  docker-build-check:
+    name: docker-build-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
