@@ -217,7 +217,7 @@ const ok = (name, cond, extra = "") => {
   await page.getByRole("tab", { name: /Vulnerabilities/ }).click();
   await page.locator("table.t tbody tr").first().click();
   await page.getByRole("button", { name: /Back to Scan Report/ }).waitFor();
-  ok("finding dossier displays CVSS vector chips", (await page.locator(".cvss-chip").count()) === 8);
+  ok("finding dossier displays CVSS vector chips", await rowsAre(page.locator(".cvss-chip"), 8));
   const analysisText = await page.locator("main").innerText();
   ok("finding technical analysis strips raw markdown markers",
     analysisText.includes("Direct HTTP probe returned status 200") &&
