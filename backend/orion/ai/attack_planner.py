@@ -57,7 +57,42 @@ class AttackPlanner:
                 delim = "&" if "?" in target_base else "?"
                 form_urls.append(f"{target_base}{delim}{sample_qs}")
 
-        all_urls = sorted(list(set(discovery.crawled_urls + discovery.archived_urls + form_urls + [target_url])))
+        # Resolve JS-extracted endpoints into full in-scope URLs and synthesize API probe URLs
+        base_host = urlparse(target_url).hostname
+        resolved_js: list[str] = []
+        synthesized_api_urls: list[str] = []
+        for ep in discovery.js_endpoints:
+            clean_ep = ep.strip()
+            if not clean_ep or clean_ep.startswith("//"):
+                continue
+            if clean_ep.startswith(("http://", "https://")) and urlparse(clean_ep).hostname != base_host:
+                continue
+            full = clean_ep if clean_ep.startswith(("http://", "https://")) else urljoin(target_url.rstrip("/") + "/", clean_ep.lstrip("/"))
+            if urlparse(full).hostname == base_host:
+                resolved_js.append(full)
+                low_p = urlparse(full).path.lower()
+                if "?" not in full and any(k in low_p for k in ("search", "find", "filter", "lookup", "query")):
+                    synthesized_api_urls.append(f"{full}?q=test")
+
+        # Merge hidden parameters into parameterized probe URLs
+        hidden_param_urls: list[str] = []
+        for base_u, params in (discovery.hidden_params or {}).items():
+            if params and "?" not in base_u:
+                hidden_param_urls.append(f"{base_u}?{'&'.join(f'{p}=1' for p in params[:6])}")
+
+        all_urls = sorted(
+            list(
+                set(
+                    discovery.crawled_urls
+                    + discovery.archived_urls
+                    + form_urls
+                    + resolved_js
+                    + synthesized_api_urls
+                    + hidden_param_urls
+                    + [target_url]
+                )
+            )
+        )
 
         # Determine JWT presence
         jwt_token = None
@@ -113,30 +148,48 @@ class AttackPlanner:
     @staticmethod
     def _heuristic_sqlmap_targets(urls: list[str], default_target: str) -> list[str]:
         sqli_patterns = [
-            r"[?&]id=", r"[?&]user=", r"[?&]cat=", r"[?&]page=", r"[?&]view=", 
-            r"[?&]item=", r"[?&]search=", r"[?&]query=", r"[?&]tfSearch=", r"[?&]keyword="
+            r"[?&]id=", r"[?&]user=", r"[?&]cat=", r"[?&]page=", r"[?&]view=",
+            r"[?&]item=", r"[?&]search=", r"[?&]query=", r"[?&]q=", r"[?&]tfSearch=",
+            r"[?&]keyword=", r"[?&]email=", r"/rest/", r"/api/", r"/login", r"/search",
         ]
         matched = [u for u in urls if any(re.search(p, u, re.I) for p in sqli_patterns)]
-        if not matched:
-            matched = [u for u in urls if "?" in u]
-        return matched[:25] if matched else [default_target]
+        query_urls = [u for u in matched if "?" in u] + [u for u in urls if "?" in u]
+        rest_urls = [u for u in matched if "?" not in u]
+        combined = list(dict.fromkeys(query_urls + rest_urls))
+        return combined[:35] if combined else [default_target]
 
     @staticmethod
     def _heuristic_xss_targets(urls: list[str], default_target: str) -> list[str]:
         xss_patterns = [
-            r"[?&]q=", r"[?&]query=", r"[?&]search=", r"[?&]tfSearch=", 
-            r"[?&]name=", r"[?&]keyword=", r"[?&]callback=", r"[?&]txt="
+            r"[?&]q=", r"[?&]query=", r"[?&]search=", r"[?&]tfSearch=",
+            r"[?&]name=", r"[?&]keyword=", r"[?&]callback=", r"[?&]txt=",
+            r"[?&]comment=", r"[?&]term=", r"/search", r"/feedback", r"/comment",
         ]
         matched = [u for u in urls if any(re.search(p, u, re.I) for p in xss_patterns)]
-        if not matched:
-            matched = [u for u in urls if "?" in u]
-        return matched[:25] if matched else [default_target]
+        query_urls = [u for u in matched if "?" in u] + [u for u in urls if "?" in u]
+        rest_urls = [u for u in matched if "?" not in u]
+        combined = list(dict.fromkeys(query_urls + rest_urls))
+        return combined[:35] if combined else [default_target]
 
     @staticmethod
     def _heuristic_idor_targets(urls: list[str]) -> list[str]:
-        idor_patterns = [r"/\d+/?$", r"/(?:user|order|account|invoice)s?/\d+", r"[?&]id=\d+"]
-        matched = [u for u in urls if any(re.search(p, u, re.I) for p in idor_patterns)]
-        return matched[:10]
+        idor_patterns = [
+            r"/[a-zA-Z0-9_-]+/\d+/?$",
+            r"/(?:user|basket|cart|order|account|invoice|doc|profile|item|address|card|complaint|feedback|recycle|wallet|message|ticket)s?(?:/\d+)?/?$",
+            r"[?&](?:id|uid|user_id|account_id|order_id|basket_id)=\d+",
+        ]
+        skip_words = ("search", "login", "register", "logout", "captcha", "config", "version", "health", "assets", ".js", ".css")
+        out: list[str] = []
+        for u in urls:
+            low = u.lower()
+            if any(sw in low for sw in skip_words):
+                continue
+            if any(re.search(p, u, re.I) for p in idor_patterns):
+                if re.search(r"/\d+/?$", u) or "?" in u:
+                    out.append(u)
+                else:
+                    out.append(u.rstrip("/") + "/1")
+        return list(dict.fromkeys(out))[:20]
 
     @staticmethod
     def _heuristic_nuclei_tags(recon: ReconResult) -> list[str]:

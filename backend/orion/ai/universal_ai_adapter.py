@@ -13,7 +13,9 @@ import time
 from typing import Any
 
 import httpx
+from orion import config, crypto
 from orion.core.schemas import AIResponse
+from orion.core.ssrf_guard import async_ssrf_event_hooks, validate_outbound_url
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +54,14 @@ class UniversalAIAdapter:
         _auto_load_dotenv()
 
         default_provider = os.getenv("AI_PROVIDER") or "cloud"
-        self.provider = config.get("provider") or default_provider
-        self.api_key = config.get("api_key", "")
+        self.provider = (config.get("provider") or default_provider).strip().lower()
+        if self.provider == "ollama":
+            self.provider = "local_ollama"
+        raw_user_key = crypto.decrypt_secret(config.get("api_key", ""))
+        self.api_key = raw_user_key
         self.model = config.get("model", "")
-        self.base_url = config.get("base_url", "")
+        raw_base_url = (config.get("base_url") or "").strip()
+        self.base_url = raw_base_url
         self.fallback_models = config.get("fallback_models") or [
             "deepseek/deepseek-v4.1-flash",
             "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -64,18 +70,25 @@ class UniversalAIAdapter:
             "nvidia/nemotron-3.5-lightning:free",
         ]
 
-        # Defaults based on provider
+        # Defaults based on provider (NEVER pass platform secrets to user-supplied custom URLs!)
         if self.provider == "cloud":
-            self.base_url = self.base_url or os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1"
+            self.base_url = os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1"
             self.api_key = self.api_key or os.getenv("GROQ_API_KEY", "")
             self.model = self.model or os.getenv("GROQ_MODEL") or "llama3-70b-8192"
         elif self.provider == "custom":
-            self.base_url = self.base_url or os.getenv("AI_BASE_URL") or "https://api.openai.com/v1"
-            self.api_key = self.api_key or os.getenv("AI_API_KEY", "") or os.getenv("OPENAI_API_KEY", "")
+            default_custom_url = os.getenv("AI_BASE_URL") or "https://api.openai.com/v1"
+            if raw_base_url:
+                self.base_url = raw_base_url
+                # Only fall back to env key if URL matches platform default; never send platform key to attacker host
+                if self.base_url.rstrip("/") == default_custom_url.rstrip("/"):
+                    self.api_key = self.api_key or os.getenv("AI_API_KEY", "") or os.getenv("OPENAI_API_KEY", "")
+            else:
+                self.base_url = default_custom_url
+                self.api_key = self.api_key or os.getenv("AI_API_KEY", "") or os.getenv("OPENAI_API_KEY", "")
             self.model = self.model or os.getenv("AI_MODEL") or "deepseek/deepseek-v4.1-flash"
         elif self.provider == "local_ollama":
-            self.base_url = self.base_url or os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1"
-            self.api_key = "ollama"  # Ollama requires a key, but ignores its value
+            self.base_url = raw_base_url or os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1"
+            self.api_key = "ollama"
             self.model = self.model or "qwen2.5-coder:14b"
         else:
             raise ValueError(f"Unknown AI provider: {self.provider}")
@@ -129,8 +142,15 @@ class UniversalAIAdapter:
             }
 
             try:
-                # 15-second timeout for cloud models
-                async with httpx.AsyncClient(timeout=15.0) as client:
+                # 15-second timeout with strict SSRF & redirect protection
+                from orion import config as _cfg
+
+                allow_priv = (self.provider == "local_ollama" and _cfg.allow_local_ollama())
+                async with httpx.AsyncClient(
+                    timeout=15.0,
+                    follow_redirects=False,
+                    event_hooks=async_ssrf_event_hooks(allow_private=allow_priv),
+                ) as client:
                     resp = await client.post(self.url, json=payload, headers=headers)
                     resp.raise_for_status()
 

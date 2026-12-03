@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Features — Orion{% endblock %}
+{% block description %}Explore Orion's nineteen security engines, Autonomous AI Deep Hunter, interactive attack path graphs, target recon intelligence, and Scan Diff.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Platform architecture</span>
+    <h1 class="heading-1 page-head-title">Nineteen engines, one intelligent pipeline.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Every tool runs in its strongest phase. Orion handles target normalization, parallel execution, deduplication, attack path synthesis, and developer ready remediation.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Scanning arsenal</span>
+      <h2 class="heading-3">Coordinated across four execution stages.</h2>
+    </div>
+
+    <div class="grid-3">
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <span class="caption-4 mono">Phase 1 · Recon</span>
+          <h3 class="heading-6" style="margin-top: var(--sp-75); margin-bottom: var(--sp-75);">Nmap, Httpx, WhatWeb, Subfinder</h3>
+          <p class="body-6">Discovers live subdomains, open TCP ports, service banners, server headers, CDN edges, and technology stacks before active fuzzing begins.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <span class="caption-4 mono">Phase 2 · Discovery</span>
+          <h3 class="heading-6" style="margin-top: var(--sp-75); margin-bottom: var(--sp-75);">Katana, GAU, LinkFinder, SecretFinder, Arjun</h3>
+          <p class="body-6">Crawls modern JavaScript SPAs, harvests historical URLs, mines exposed API tokens from JS bundles, and detects hidden HTTP parameters.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <span class="caption-4 mono">Phase 3 · Core checks</span>
+          <h3 class="heading-6" style="margin-top: var(--sp-75); margin-bottom: var(--sp-75);">Headers Analyzer and SSL Checker</h3>
+          <p class="body-6">Audits HSTS, CSP, X Frame Options, CORS policies, cookie security flags, TLS protocol versions, cipher strength, and certificate expiration.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <span class="caption-4 mono">Phase 4 · Vulnerability hunting</span>
+          <h3 class="heading-6" style="margin-top: var(--sp-75); margin-bottom: var(--sp-75);">Nuclei, Dalfox, SQLMap, FFUF</h3>
+          <p class="body-6">Executes template driven CVE scans, context aware XSS probing, automated SQL injection verification, and high speed directory fuzzing.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <span class="caption-4 mono">Phase 4 · Auth & access</span>
+          <h3 class="heading-6" style="margin-top: var(--sp-75); margin-bottom: var(--sp-75);">Corsy, JWT Tool, IDOR Checker</h3>
+          <p class="body-6">Inspects cross origin trust rules, tests JSON Web Token signature weaknesses, and probes object references for broken access controls.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div>
+          <span class="caption-4 mono">Phase 4.5 · Autonomous AI</span>
+          <h3 class="heading-6" style="margin-top: var(--sp-75); margin-bottom: var(--sp-75);">AI Deep Hunter</h3>
+          <p class="body-6">Synthesizes custom micro probes based on the target's exact framework and routes, verifying exploitability within strict time budgets.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Intelligence & reporting</span>
+      <h2 class="heading-3">Built for engineers fixing issues, not just auditors filing tickets.</h2>
+    </div>
+
+    <div class="grid-2">
+      <article class="card" data-tilt data-reveal>
+        <div class="card-icon">{{ icon("chain") }}</div>
+        <div>
+          <h3 class="heading-5" style="margin-bottom: var(--sp-75);">Interactive attack path graphs</h3>
+          <p class="body-6">Filter specific exploitation sequences from public entrypoints through lateral pivots to crown jewel assets, paired with step by step defensive kill chain actions.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div class="card-icon">{{ icon("search") }}</div>
+        <div>
+          <h3 class="heading-5" style="margin-bottom: var(--sp-75);">Target recon surface intelligence</h3>
+          <p class="body-6">Dedicated six tab recon dossier showing active ports, DNS A/MX/TXT records, header compliance, TLS certificates, tech fingerprints, and crawled endpoints.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div class="card-icon">{{ icon("file") }}</div>
+        <div>
+          <h3 class="heading-5" style="margin-bottom: var(--sp-75);">Proof of Concept & safe code diffs</h3>
+          <p class="body-6">Every finding dossier includes CVSS 3.1 metrics, raw HTTP requests and responses, copyable cURL and Python PoC scripts, and side by side patch code.</p>
+        </div>
+      </article>
+
+      <article class="card" data-tilt data-reveal>
+        <div class="card-icon">{{ icon("diff") }}</div>
+        <div>
+          <h3 class="heading-5" style="margin-bottom: var(--sp-75);">Scan Diff and executive PDF exports</h3>
+          <p class="body-6">Track security posture changes across deployments and export dark themed PDF and CSV intelligence reports tailored for leadership and developers.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="cta-band" data-reveal>
+      <h2 class="heading-3" style="max-width: 680px;">See the nineteen engine pipeline run on your own authorized target.</h2>
+      <div style="display: flex; gap: var(--sp-200); flex-wrap: wrap; justify-content: center;">
+        <a class="btn btn-primary btn-lg" href="/app/#/register">{{ icon("arrow") }} Start free scan</a>
+        <a class="btn btn-secondary btn-lg" href="{{ base }}docs.html">Read documentation</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

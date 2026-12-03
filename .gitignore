@@ -2,49 +2,31 @@
 node_modules/
 dist/
 .vite/
-
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
-*.py[cod]
-*$py.class
-
-# Large binaries & installers
-*.exe
-*.msi
-*.zip
-*.tar.gz
-
-# Virtual environments
 .venv/
-venv/
-env/
-ENV/
-
-# Database files
-*.db
-*.sqlite
-*.sqlite3
-test_*.db
-
-# Environment variables & secrets
-.env
-.env.local
-.env.*.local
-
-# Pytest / Coverage
+*.pyc
 .pytest_cache/
-.coverage
-htmlcov/
-
-# IDE & Editor files
+# Secrets (keep the example)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+# Docker / logs
+*.log
+# IDE / OS / Agent local files
 .vscode/
 .idea/
-*.swp
-*.swo
-
-# Docker
-*.log
-
-# OS files
 .DS_Store
 Thumbs.db
+.agents/
+yehia_store_design_playbook.md
+test-results/
+playwright-report/
+# Local data and binaries
+*.db
+*.sqlite*
+*.exe
+*.msi

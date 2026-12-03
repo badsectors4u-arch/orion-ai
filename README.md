@@ -1,58 +1,30 @@
-# Orion Security Platform
+# Orion: AI Powered Security Assessment
 
-AI-assisted security assessment platform. Orion scans networks and web
-applications for vulnerabilities, correlates the findings with AI-driven
-analysis, and turns the result into a report your team can act on —
-all from a single dashboard that doesn't require a pentest background
-to use.
+On-prem security assessment platform: register the networks and sites you are authorized to test, review an
+approved plan, scan, and get evidence-based findings, a network map and reports. Two-factor sign-in is mandatory,
+roles are Admin / Security Analyst / Viewer-Auditor, and nothing is scanned without a recorded authorization.
 
-**Proprietary software.** This repository is private; do not share its
-contents, clone URL, or any part of this codebase outside the organization.
-
-## What you can do with it
-
-- Run network and web application scans against your own infrastructure.
-- Get findings ranked by real-world risk, not just raw tool output.
-- Ask the built-in assistant ("Ask Orion") about any finding in plain language.
-- Export a client-ready PDF report once a scan completes.
-- Track findings across repeated scans to see what's actually been fixed.
-
-## Requirements
-
-- [Docker](https://docs.docker.com/get-docker/) and Docker Compose (bundled
-  with Docker Desktop, or `docker-compose-plugin` on Linux).
-- 4 GB of free RAM minimum, 8 GB recommended.
-- An API key for your chosen AI provider (see `.env.example`), or a local
-  model runtime if you prefer to keep analysis fully on-premises.
-
-## Getting started
-
-```bash
-git clone <this repository's URL>
-cd orion.ai
-cp .env.example .env
-# open .env and fill in your database password, secret key, and AI provider
-# credentials — see the comments in .env.example for what each value does
+```
+app/        Web UI (React + Vite) + browser tests        backend/    FastAPI + Celery scan engine
+desktop/    Electron desktop client                      tests/      Backend tests (pytest)
+docs/       INSTALL, TESTING, ROLES, AUTH, TARGETS       scripts/    gen_env, update.ps1
+docker-compose.yml (+ docker-compose.linux.yml)          nginx.conf, .env.example
 ```
 
-Then start everything with one command:
-
+## Quick start
 ```bash
-./scripts/run_platform.sh      # macOS / Linux
-scripts\run_platform.bat       # Windows
+./scripts/gen_env.sh            # Windows: .\scripts\gen_env.ps1
+docker compose up --build -d
 ```
+Open http://localhost and follow the setup wizard (needs `SETUP_TOKEN` from `.env`). Full guide: `docs/INSTALL.md`.
+Testing guide and acceptance checklist: `docs/TESTING.md`. GitHub workflow: `docs/WORKFLOW.md`.
 
-This builds and starts the full platform in the background. Once it's
-up, open **http://localhost** in your browser.
-
-To stop it:
-
-```bash
-docker compose down
-```
-
-## Support
-
-For access requests, bug reports, or questions about deploying Orion
-in your environment, contact your team lead or open an issue in this
-repository.
+## How a scan stays safe
+1. **Authorization gate** (`docs/TARGETS.md`): only approved, unexpired targets can be scanned; loopback, link-local and
+   cloud-metadata addresses can never be; the check runs again right before the scanner touches the network.
+2. **Plan approval**: Orion proposes a plan from a fixed catalog (rules; an optional AI advisor can only pick the port
+   depth from a menu). A person approves it. The AI never runs commands.
+3. **Isolated scanner**: its own container, read-only, no host mounts, minimal capabilities, scrubbed environment, no shell.
+4. **Evidence only**: findings come from tool output and keep the captured evidence; the score is a fixed formula;
+   reports never contain AI-written findings.
+5. **Audit log** of every sign-in, approval, scan and change.

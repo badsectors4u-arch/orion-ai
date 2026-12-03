@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Changelog — Orion{% endblock %}
+{% block description %}Release history and platform updates shipped in Orion.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Changelog</span>
+    <h1 class="heading-1 page-head-title">What shipped in Orion.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Public record of engine upgrades, intelligence report improvements, and platform security releases.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div style="display: flex; flex-direction: column; gap: var(--sp-300); max-width: 780px;">
+      <article class="card" data-reveal>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--sp-100); flex-wrap: wrap;">
+          <span class="tag">v0.2.0</span>
+          <span class="caption-4 mono">Nov 2026</span>
+        </div>
+        <h2 class="heading-5">Target Recon Surface Intel, Interactive Attack Paths, and SaaS Tiers</h2>
+        <div class="prose">
+          <ul>
+            <li>Added dedicated Target Recon &amp; Surface Intel dossier covering open ports, DNS records, security headers, TLS certificates, and crawled endpoints.</li>
+            <li>Redesigned Attack Graph into selectable, step by step attack path flows paired with MITRE ATT&amp;CK mapping and kill chain remediation.</li>
+            <li>Upgraded Vulnerability Dossiers with CVSS 3.1 vector breakdowns and tabbed HTTP Request, Response, cURL, and Python PoC viewers.</li>
+            <li>Installed ProjectDiscovery native binaries (Nuclei, Katana, Subfinder) alongside Nmap, SQLMap, and AI Deep Hunter across all plans.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="card" data-reveal>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--sp-100); flex-wrap: wrap;">
+          <span class="tag">v0.1.0</span>
+          <span class="caption-4 mono">Nov 2026</span>
+        </div>
+        <h2 class="heading-5">Core Five Phase Orchestrator &amp; Self Hosted Stack</h2>
+        <div class="prose">
+          <ul>
+            <li>Integrated core web and network scanning orchestrator backed by FastAPI, Celery, PostgreSQL, and Redis.</li>
+            <li>Added Universal AI Adapter supporting managed cloud models, OpenRouter BYOK, and local Ollama instances.</li>
+            <li>Implemented Scan Diff posture tracking, dark themed PDF export, and strict SSRF authorization gates.</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

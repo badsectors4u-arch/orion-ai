@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from orion.ai.universal_ai_adapter import UniversalAIAdapter
 from orion.core.schemas import (
@@ -133,7 +135,9 @@ class GhostAnalyst:
                 score = 2.0
 
         if not cwe:
-            if "sql" in title_lower:
+            if any(k in title_lower for k in ("exposed file", ".env", ".sql", "dump", "backup", ".git")):
+                cwe = "CWE-552"
+            elif "sql" in title_lower:
                 cwe = "CWE-89"
             elif "xss" in title_lower or "scripting" in title_lower:
                 cwe = "CWE-79"
@@ -157,7 +161,7 @@ class GhostAnalyst:
                 cwe = "CWE-200"
 
         # Check if description already contains structured sections
-        if "### 📍 Vulnerability Location" not in v.description:
+        if "Vulnerability Location" not in v.description:
             port_label = str(v.port) if v.port is not None else "80/443"
             cvss_vec = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" if sev == "critical" else (
                 "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N" if sev == "high" else (
@@ -165,41 +169,84 @@ class GhostAnalyst:
                 )
             )
 
-            # Determine payload/proof string based on title
+            # Extract concrete URL, path, method, parameter, and payload from scanner output
+            url_m = re.search(r"https?://[^\s`\"'<>),]+", v.description)
+            exact_url = url_m.group(0).rstrip(".") if url_m else target_url
+            path_m = re.search(r"'(/[a-zA-Z0-9_\-./?=&%]+)'|`(/[a-zA-Z0-9_\-./?=&%]+)`", v.title + " " + v.description)
+            parsed_url = urlparse(exact_url)
+            endpoint_path = path_m.group(1) or path_m.group(2) if path_m else ((parsed_url.path or "/") + (f"?{parsed_url.query}" if parsed_url.query else ""))
+            http_method = "POST" if any(k in (v.title + v.description).lower() for k in ("post", "json ", "login", "body", "xml", "form")) else "GET"
+
+            backtick_tokens = re.findall(r"`([^`]{2,180})`", v.description)
+            param_m = re.search(r"parameter ['\"`]([^'\"`]+)['\"`]|field ['\"`]([^'\"`]+)['\"`]", v.title + " " + v.description, re.I)
+            extracted_param = (param_m.group(1) or param_m.group(2)) if param_m else ""
+
+            # Determine specific payload/indicator & component without falling back to empty filler
             if "content-security-policy" in title_lower:
-                proof_label = "Missing HTTP Header: 'Content-Security-Policy'"
+                proof_label = "Missing HTTP Header: Content-Security-Policy (CSP)"
                 vuln_param = "HTTP Response Header: Content-Security-Policy"
+                verif_vec = "Passive HTTP Response Header Audit"
             elif "strict-transport-security" in title_lower:
-                proof_label = "Missing HTTP Header: 'Strict-Transport-Security'"
+                proof_label = "Missing HTTP Header: Strict-Transport-Security (HSTS)"
                 vuln_param = "HTTP Response Header: Strict-Transport-Security"
+                verif_vec = "TLS Transport Policy Header Audit"
             elif "x-frame-options" in title_lower:
-                proof_label = "Missing HTTP Header: 'X-Frame-Options'"
+                proof_label = "Missing HTTP Header: X-Frame-Options"
                 vuln_param = "HTTP Response Header: X-Frame-Options"
-            elif "x-content-type-options" in title_lower:
-                proof_label = "Missing HTTP Header: 'X-Content-Type-Options'"
-                vuln_param = "HTTP Response Header: X-Content-Type-Options"
+                verif_vec = "Clickjacking Frame Protection Audit"
+            elif "referrer-policy" in title_lower:
+                proof_label = "Missing HTTP Header: Referrer-Policy"
+                vuln_param = "HTTP Response Header: Referrer-Policy"
+                verif_vec = "Browser Referrer Leakage Audit"
+            elif "cors" in title_lower:
+                proof_label = "Access-Control-Allow-Origin: * / Arbitrary Origin Reflection"
+                vuln_param = "HTTP CORS Headers (Access-Control-Allow-Origin)"
+                verif_vec = "Cross-Origin Request Header Probe (Origin Spoofing)"
+            elif "jwt" in title_lower:
+                proof_label = next((t for t in backtick_tokens if "alg" in t or "exp" in t or "password" in t), "Decoded JWT Header / Claims Audit")
+                vuln_param = "Authorization: Bearer <JWT> Token Claims & Signature"
+                verif_vec = "JWT Cryptographic Verification & Claims Inspection"
+            elif "null byte" in title_lower:
+                proof_label = next((t for t in backtick_tokens if "%2500" in t or "%00" in t), "%2500.md / %2500.pdf")
+                vuln_param = extracted_param or f"File Path / Extension Parser ({endpoint_path})"
+                verif_vec = "HTTP 403 -> HTTP 200 Null-Byte Extension Bypass Verification"
+            elif "idor" in title_lower or "access control" in title_lower:
+                proof_label = next((t for t in backtick_tokens if "/" in t or "=" in t), f"{http_method} {endpoint_path}")
+                vuln_param = extracted_param or f"Object Identifier / Route Authorization ({endpoint_path})"
+                verif_vec = "Cross-Object & Unauthenticated Authorization Differential"
+            elif "sql" in title_lower:
+                proof_label = next((t for t in backtick_tokens if "'" in t or "{" in t or "or " in t.lower() or "http" in t.lower()), f"Injected SQL payload on {endpoint_path}")
+                vuln_param = extracted_param or f"Query / JSON Parameter ({endpoint_path})"
+                verif_vec = "Active SQL Error, Boolean Differential & Auth-Bypass Probe"
+            elif "xss" in title_lower or "scripting" in title_lower:
+                proof_label = next((t for t in backtick_tokens if "<" in t or "bypass" in t.lower()), "Unencoded HTML/Script Markup Reflection / DOM Sink")
+                vuln_param = extracted_param or f"DOM Sink / Input Parameter ({endpoint_path})"
+                verif_vec = "Active HTML/SVG Reflection & JS Bundle Sanitizer Audit"
             elif "version disclosure" in title_lower:
-                proof_label = f"Banner String in HTTP Response: '{v.description}'"
+                proof_label = f"Server / Technology Banner: '{v.description[:100]}'"
                 vuln_param = "HTTP Response Header: Server / X-Powered-By"
+                verif_vec = "HTTP Response Banner Fingerprinting"
             else:
-                proof_label = "Automated scanner diagnostic signature verification"
-                vuln_param = "Network / Application Endpoint"
+                proof_label = backtick_tokens[0] if backtick_tokens else f"{http_method} {endpoint_path}"
+                vuln_param = extracted_param or f"Endpoint Route ({endpoint_path})"
+                verif_vec = "Confirmed Non-SPA HTTP Differential Probe"
 
             new_desc = (
-                f"### 📍 Vulnerability Location\n"
-                f"- **Target URL**: `{target_url}`\n"
+                f"### Vulnerability Location\n"
+                f"- **Target URL / Endpoint**: `{endpoint_path}`\n"
+                f"- **Full Target URL**: `{exact_url}`\n"
                 f"- **Vulnerable Component / Parameter**: `{vuln_param}`\n"
-                f"- **Protocol & Port**: `{v.service}` / Port {port_label}\n\n"
-                f"### 💥 Exploitation Proof & Payload\n"
+                f"- **HTTP Method & Port**: `{http_method}` / `{v.service}` Port {port_label}\n\n"
+                f"### Exploitation Proof & Payload\n"
                 f"- **Tested Payload / Indicator**: `{proof_label}`\n"
-                f"- **Verification Vector**: Automated Security Audit Probe\n"
+                f"- **Verification Vector**: {verif_vec}\n"
                 f"- **CVSS v3.1 Vector String**: `{cvss_vec}`\n\n"
-                f"### 🔬 Technical Analysis & Vulnerability Mechanics\n"
+                f"### Technical Analysis & Vulnerability Mechanics\n"
                 f"{v.description}\n\n"
-                f"### 📊 Threat Severity & CVSS v3.1 Scoring\n"
+                f"### Threat Severity & CVSS v3.1 Scoring\n"
                 f"- **CVSS v3.1 Unified Base Score**: **{score:.1f} ({sev.capitalize()})**\n"
                 f"- **Authoritative Taxonomy**: **{cwe}**\n"
-                f"- **Impact Assessment**: May permit unauthorized perimeter discovery, session integrity compromise, or execution alteration."
+                f"- **Impact Assessment**: May permit unauthorized data exfiltration, authentication/authorization bypass, or integrity compromise across `{endpoint_path}`."
             )
         else:
             new_desc = v.description
@@ -260,11 +307,11 @@ class GhostAnalyst:
             chains.append(
                 AttackChain(
                     chain_name="Credential Exfiltration via Permissive CORS",
-                    steps=[v.id for v in vulns if "secret" in v.title.lower() or "cors" in v.title.lower()],
+                    steps=[v.title for v in vulns if "secret" in v.title.lower() or "cors" in v.title.lower() or "jwt" in v.title.lower()][:4],
                     combined_severity="critical",
                     narrative=(
                         "An attacker can exploit the overly permissive CORS origin policy to execute cross-origin requests "
-                        "and exfiltrate the exposed frontend credentials directly to an external server."
+                        "and exfiltrate the exposed frontend credentials or tokens directly to an external server."
                     ),
                 )
             )
@@ -274,7 +321,7 @@ class GhostAnalyst:
             chains.append(
                 AttackChain(
                     chain_name="Unrestricted Session Hijacking via XSS and Missing CSP",
-                    steps=[v.id for v in vulns if "xss" in v.title.lower() or "content-security-policy" in v.title.lower()],
+                    steps=[v.title for v in vulns if "xss" in v.title.lower() or "content-security-policy" in v.title.lower()][:4],
                     combined_severity="high",
                     narrative=(
                         "Because Content-Security-Policy is absent or improperly configured, the Reflected/DOM XSS "
@@ -284,15 +331,29 @@ class GhostAnalyst:
             )
 
         # Chain 3: IDOR + Sensitive Information Disclosure
-        if has_idor and any("information disclosure" in t or "exposure" in t for t in titles_lower):
+        if has_idor and any("information disclosure" in t or "exposure" in t or "exposed" in t or "idor" in t for t in titles_lower):
             chains.append(
                 AttackChain(
                     chain_name="Mass Data Harvesting via IDOR & Endpoint Enumeration",
-                    steps=[v.id for v in vulns if "idor" in v.title.lower() or "exposure" in v.title.lower()],
+                    steps=[v.title for v in vulns if "idor" in v.title.lower() or "exposed" in v.title.lower() or "disclosure" in v.title.lower()][:4],
                     combined_severity="high",
                     narrative=(
-                        "Sequential IDOR parameters allow automated enumeration and unauthorized bulk harvesting "
-                        "of sensitive customer records without authentication controls."
+                        "Sequential IDOR parameters and exposed API/config endpoints allow automated enumeration "
+                        "and unauthorized bulk harvesting of sensitive customer records."
+                    ),
+                )
+            )
+
+        # Chain 4: SQL Injection Auth Bypass + Exposed JWT Claims -> Full Admin Takeover
+        if has_sqli:
+            chains.append(
+                AttackChain(
+                    chain_name="Full Account & Database Takeover via SQL Injection",
+                    steps=[v.title for v in vulns if "sql" in v.title.lower() or "jwt" in v.title.lower() or "idor" in v.title.lower()][:4],
+                    combined_severity="critical",
+                    narrative=(
+                        "Authentication bypass or query injection via SQLi enables administrative session hijacking, "
+                        "token/credential leakage, and downstream database or user-record compromise."
                     ),
                 )
             )

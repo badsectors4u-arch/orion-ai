@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Page Not Found — Orion{% endblock %}
+{% block content %}
+<section class="notfound container">
+  <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Error 404</span>
+  <h1 class="heading-1 hero-heading" style="max-width: 680px;">Target not found</h1>
+  <p class="body-3" style="max-width: 520px;">
+    This path is outside scope or never existed. Return to the main site or launch the assessment dashboard directly.
+  </p>
+  <div style="display: flex; gap: var(--sp-200); flex-wrap: wrap; justify-content: center;">
+    <a class="btn btn-primary" href="{{ base }}">{{ icon("arrow") }} Back to home</a>
+    <a class="btn btn-secondary" href="/app/#/login">Sign in to dashboard</a>
+  </div>
+</section>
+{% endblock %}

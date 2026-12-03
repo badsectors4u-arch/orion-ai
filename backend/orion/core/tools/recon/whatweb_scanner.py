@@ -16,6 +16,7 @@ import shutil
 from typing import Any, Optional
 
 import httpx
+from orion.core.ssrf_guard import allow_private_for_target, async_ssrf_event_hooks
 from orion.core.schemas import CMSInfo, SanitizedTarget, VulnerabilityItem
 from orion.core.tools.base_tool import ToolInterface
 
@@ -140,7 +141,12 @@ class WhatWebScanner(ToolInterface):
         vulns: list[VulnerabilityItem] = []
 
         try:
-            async with httpx.AsyncClient(verify=False, timeout=10.0, follow_redirects=True) as client:
+            async with httpx.AsyncClient(
+                verify=False,
+                timeout=10.0,
+                follow_redirects=True,
+                event_hooks=async_ssrf_event_hooks(allow_private=allow_private_for_target(target)),
+            ) as client:
                 resp = await client.get(target.url)
                 body = resp.text
                 headers = resp.headers

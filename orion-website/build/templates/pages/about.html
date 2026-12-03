@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}About — Orion{% endblock %}
+{% block description %}Orion is built by the BadSectors Team in Cairo to give engineering and security teams unified, verifiable vulnerability assessment.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>About Orion</span>
+    <h1 class="heading-1 page-head-title">Security assessment without enterprise bloat.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Orion exists because small and growing engineering teams face real external exposure without the budget or headcount for fragmented commercial scanning suites.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="grid-2">
+      <article class="card" data-reveal>
+        <div>
+          <h2 class="heading-5" style="margin-bottom: var(--sp-100);">Why we built Orion</h2>
+          <p class="body-6" style="margin-bottom: var(--sp-100);">
+            Open source scanners like Nmap, Nuclei, Katana, and SQLMap already solve the core technical detection problem. The friction lies in orchestrating them together, stripping false positives, and translating raw terminal output into steps a developer can patch right away.
+          </p>
+          <p class="body-6">
+            Orion unifies nineteen engines into a single five phase workflow, pairs them with AI verification and attack path graphing, and supports both managed cloud access and private Docker deployment.
+          </p>
+        </div>
+      </article>
+
+      <article class="card" data-reveal>
+        <div>
+          <h2 class="heading-5" style="margin-bottom: var(--sp-100);">What Orion does not replace</h2>
+          <p class="body-6" style="margin-bottom: var(--sp-100);">
+            Automated scanners and AI reasoning do not replace human architectural review or business logic auditing. Orion handles the heavy reconnaissance, discovery, PoC verification, and documentation pass so human engineers spend time fixing real structural flaws.
+          </p>
+          <p class="body-6">
+            Every finding includes raw HTTP proof and CVSS 3.1 vector context so engineers never waste hours chasing unverified noise.
+          </p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Engineering team</span>
+      <h2 class="heading-3">Built by BadSectors Team in Cairo.</h2>
+      <p class="body-3" style="margin-top: var(--sp-200);">
+        We work across offensive security engineering, distributed task queues, and applied AI verification.
+      </p>
+    </div>
+    <div style="display: flex; gap: var(--sp-200); flex-wrap: wrap;">
+      <a class="btn btn-primary" href="/app/#/register">{{ icon("arrow") }} Start free scan</a>
+      <a class="btn btn-secondary" href="https://github.com/badsectors4u-arch" target="_blank" rel="noopener">{{ icon("github") }} Explore BadSectors on GitHub</a>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

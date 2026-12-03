@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 import httpx
 from orion.core.schemas import SanitizedTarget, VulnerabilityItem
+from orion.core.ssrf_guard import allow_private_for_target, async_ssrf_event_hooks
 from orion.core.tools.base_tool import ToolInterface
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ HIGH_IMPACT_EXPOSURES = [
 class NucleiScanner(ToolInterface):
     name = "nuclei"
 
-    def __init__(self, timeout: float = 60.0) -> None:
+    def __init__(self, timeout: float = 45.0) -> None:
         super().__init__(timeout=timeout)
 
     async def _run_impl(
@@ -118,6 +119,11 @@ class NucleiScanner(ToolInterface):
     ) -> list[VulnerabilityItem]:
         nuclei_bin = shutil.which("nuclei")
         tags = options.get("tags", [])
+        vulns: list[VulnerabilityItem] = []
+
+        # Always execute fast SPA-aware native exposure checks first (takes ~2s)
+        native_vulns = await self._native_cve_checks(target)
+        vulns.extend(native_vulns)
 
         if nuclei_bin:
             cmd = [
@@ -125,21 +131,31 @@ class NucleiScanner(ToolInterface):
                 "-u", target.url,
                 "-jsonl",
                 "-severity", "critical,high,medium",
+                "-rl", "20",
+                "-c", "5",
+                "-timeout", "4",
+                "-retries", "0",
+                "-mhe", "10",
                 "-silent",
                 "-duc",
             ]
             if tags:
                 cmd.extend(["-tags", ",".join(tags)])
+            else:
+                cmd.extend(["-tags", "cve,misconfig,exposure"])
 
             try:
-                returncode, stdout, stderr = await self.run_subprocess(cmd)
+                returncode, stdout, stderr = await self.run_subprocess(cmd, timeout=35.0)
                 if stdout.strip():
-                    return await self.parse_output(stdout, target)
+                    seen_titles = {v.title for v in vulns}
+                    for v in await self.parse_output(stdout, target):
+                        if v.title not in seen_titles:
+                            seen_titles.add(v.title)
+                            vulns.append(v)
             except Exception as e:
-                logger.warning(f"Nuclei execution failed, switching to native CVE prober: {e}")
+                logger.warning(f"Nuclei CLI timed out or failed gracefully: {e}")
 
-        # Active Native Python CVE & Exposure Engine Fallback
-        return await self._native_cve_checks(target)
+        return vulns
 
     async def parse_output(
         self,
@@ -203,16 +219,36 @@ class NucleiScanner(ToolInterface):
         return vulns
 
     async def _native_cve_checks(self, target: SanitizedTarget) -> list[VulnerabilityItem]:
-        """Probes for critical common misconfigurations, CVEs, and sensitive endpoints."""
+        """Probes for critical common misconfigurations, CVEs, and sensitive endpoints (SPA soft-404 safe)."""
         vulns: list[VulnerabilityItem] = []
         base = target.url.rstrip("/")
 
-        async with httpx.AsyncClient(verify=False, timeout=5.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            verify=False,
+            timeout=5.0,
+            follow_redirects=True,
+            event_hooks=async_ssrf_event_hooks(allow_private=allow_private_for_target(target)),
+        ) as client:
+            soft404_sample = ""
+            soft404_len = -1
+            try:
+                nf = await client.get(f"{base}/orion_nuclei_soft404_9912")
+                if nf.status_code == 200:
+                    soft404_sample = nf.text[:250].strip()
+                    soft404_len = len(nf.text)
+            except Exception:
+                pass
+
             for path, title, severity, signature, desc, fix, cve, cvss in HIGH_IMPACT_EXPOSURES:
                 url = f"{base}{path}"
                 try:
                     resp = await client.get(url)
-                    if resp.status_code == 200 and re.search(signature, resp.text, re.IGNORECASE):
+                    if resp.status_code != 200:
+                        continue
+                    body = resp.text
+                    if soft404_len >= 0 and (body[:250].strip() == soft404_sample or abs(len(body) - soft404_len) < 60):
+                        continue
+                    if re.search(signature, body, re.IGNORECASE):
                         vulns.append(
                             self.make_vuln(
                                 title=title,

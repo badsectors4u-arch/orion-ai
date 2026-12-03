@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Acceptable Use Policy — Orion{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Legal</span>
+    <h1 class="heading-1 page-head-title">Acceptable Use Policy</h1>
+    <p class="caption-2 mono">Last updated: November 26, 2026</p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <article class="prose">
+      <p class="body-3">Orion coordinates active penetration testing engines including Nmap, Nuclei, SQLMap, Dalfox, FFUF, and AI Deep Hunter. Because these tools actively probe targets, authorization is strictly mandatory.</p>
+
+      <h2 class="heading-4">1. Mandatory Authorization</h2>
+      <p class="body-3">You may scan only assets that you own or for which you hold explicit, documented prior written authorization from the asset owner.</p>
+
+      <h2 class="heading-4">2. Prohibited Activities</h2>
+      <ul>
+        <li>Scanning or probing any host, domain, or API without explicit permission.</li>
+        <li>Using Orion to disrupt availability, exhaust server capacity, or launch denial of service attacks.</li>
+        <li>Using discovered findings for extortion, unauthorized data access, or redistribution.</li>
+        <li>Attempting to bypass SSRF protections, scope checks, or subscription rate limits.</li>
+      </ul>
+
+      <h2 class="heading-4">3. Enforcement</h2>
+      <p class="body-3">Accounts found scanning unauthorized targets will be suspended immediately without refund.</p>
+
+      <h2 class="heading-4">4. Report Misuse</h2>
+      <p class="body-3">To report suspected unauthorized scanning originating from Orion infrastructure, contact <a href="mailto:security@orion.ai">security@orion.ai</a> immediately.</p>
+    </article>
+  </div>
+</section>
+
+{% endblock %}

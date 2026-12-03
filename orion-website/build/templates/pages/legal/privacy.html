@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Privacy Policy — Orion{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Legal</span>
+    <h1 class="heading-1 page-head-title">Privacy Policy</h1>
+    <p class="caption-2 mono">Last updated: November 26, 2026</p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <article class="prose">
+      <p class="body-3">This Privacy Policy explains what information the Orion marketing site and assessment platform collect and how scan data is handled.</p>
+
+      <h2 class="heading-4">1. Account and Authentication Data</h2>
+      <p class="body-3">When registering on the Orion platform, we collect your username, email address for OTP verification and scan notifications, and organization name. Passwords are stored using cryptographic hashing.</p>
+
+      <h2 class="heading-4">2. Scan Targets and Findings</h2>
+      <p class="body-3">Authorized scan targets, reconnaissance outputs, and vulnerability dossiers are scoped strictly to your organization workspace. If you deploy Orion self hosted via Docker Compose, all scan records stay on your own servers.</p>
+
+      <h2 class="heading-4">3. AI Processing and Data Masking</h2>
+      <p class="body-3">Before scan telemetry is sent to external AI inference providers, Orion strips IP addresses, hostnames, and email addresses via automated Data Masking. Running local Ollama keeps AI inference completely offline.</p>
+
+      <h2 class="heading-4">4. Cookies and Analytics</h2>
+      <p class="body-3">This website uses no cross site advertising trackers or third party ad cookies.</p>
+
+      <h2 class="heading-4">5. Your Rights</h2>
+      <p class="body-3">You may request access, updates, or deletion of your account data by contacting <a href="mailto:hello@orion.ai">hello@orion.ai</a>.</p>
+    </article>
+  </div>
+</section>
+
+{% endblock %}

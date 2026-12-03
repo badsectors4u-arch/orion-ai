@@ -1,0 +1,25 @@
+{
+  "name": "orion-desktop",
+  "productName": "Orion",
+  "version": "0.1.0",
+  "description": "Orion - AI Powered Security Assessment (desktop client)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "ai.orion.desktop",
+    "productName": "Orion",
+    "files": ["main.js", "preload.js", "connect.html", "connect.js", "build/icon.png"],
+    "directories": { "buildResources": "build" },
+    "win": { "target": "nsis" },
+    "linux": { "target": ["AppImage", "deb"], "category": "Network" },
+    "mac": { "target": "dmg", "category": "public.app-category.developer-tools" }
+  }
+}

@@ -1,0 +1,136 @@
+{% from "icons.html" import icon %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Orion — Autonomous Security Assessment Platform{% endblock %}</title>
+<script>
+  if (window.location.hash && window.location.hash.startsWith('#/')) {
+    window.location.replace('/app/' + window.location.hash);
+  }
+</script>
+<meta name="description" content="{% block description %}Orion coordinates 19 security scanning engines, an autonomous AI Deep Hunter, interactive attack graphs, and deep reconnaissance intelligence in one platform.{% endblock %}">
+<link rel="canonical" href="https://orion1.me{{ page_path|default('/') }}">
+<meta property="og:title" content="{% block og_title %}Orion — Autonomous Security Assessment Platform{% endblock %}">
+<meta property="og:description" content="{% block og_description %}19 integrated security engines. Autonomous AI Deep Hunter. Interactive attack path graphs and PDF reporting.{% endblock %}">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://orion1.me/assets/img/logo-512.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ base }}assets/img/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="{{ base }}assets/img/favicon-16.png">
+<link rel="apple-touch-icon" href="{{ base }}assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ base }}assets/css/styles.css?v={{ asset_v }}">
+{% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+<canvas id="orion-constellation-bg" class="site-constellation-bg" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;"></canvas>
+
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
+<div class="nav-wrap">
+  <nav class="nav" aria-label="Primary navigation">
+    <a class="brand" href="{{ base }}">
+      <img src="{{ base }}assets/img/orion-logo.png" alt="Orion Security logo">
+      <span>Orion</span>
+    </a>
+
+    <ul class="nav-links">
+      <li><a href="{{ base }}features.html">Features</a></li>
+      <li><a href="{{ base }}download.html">Download App</a></li>
+      <li><a href="{{ base }}pricing.html">Pricing</a></li>
+      <li><a href="{{ base }}docs.html">Docs</a></li>
+      <li><a href="{{ base }}blog/">Blog</a></li>
+      <li><a href="{{ base }}about.html">About</a></li>
+    </ul>
+
+    <div class="nav-cta">
+      <a class="nav-gh" href="https://github.com/badsectors4u-arch/orion.ai" aria-label="Orion on GitHub" target="_blank" rel="noopener">{{ icon("github") }}</a>
+      <a class="btn btn-ghost btn-sm" href="/app/#/login">Sign in</a>
+      <a class="btn btn-primary btn-sm" href="/app/#/register">Start free scan</a>
+      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-menu">
+        <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+  <ul class="mobile-menu-list">
+    <li><a href="{{ base }}">Overview</a></li>
+    <li><a href="{{ base }}features.html">Features</a></li>
+    <li><a href="{{ base }}download.html">Download App</a></li>
+    <li><a href="{{ base }}pricing.html">Pricing</a></li>
+    <li><a href="{{ base }}docs.html">Documentation</a></li>
+    <li><a href="{{ base }}blog/">Blog</a></li>
+    <li><a href="{{ base }}about.html">About</a></li>
+  </ul>
+  <div class="mobile-menu-actions">
+    <a class="btn btn-primary btn-lg btn-block" href="/app/#/register">Start free scan</a>
+    <a class="btn btn-secondary btn-lg btn-block" href="/app/?install=1">Install Desktop / Mobile App</a>
+  </div>
+</div>
+
+<main id="main-content">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="{{ base }}" style="margin-bottom: var(--sp-200);">
+          <img src="{{ base }}assets/img/orion-logo.png" alt="Orion Security logo">
+          <span>Orion</span>
+        </a>
+        <p class="body-6" style="max-width: 34ch; margin-bottom: var(--sp-200);">
+          Autonomous security assessment built by the BadSectors Team. 19 integrated engines, live attack path graphing, and self hosted Docker deployment.
+        </p>
+        <a class="nav-gh" href="https://github.com/badsectors4u-arch/orion.ai" target="_blank" rel="noopener" aria-label="Orion on GitHub">{{ icon("github") }}</a>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="title-5" style="color: var(--text-muted);">Platform</h4>
+        <ul>
+          <li><a href="{{ base }}features.html">Features</a></li>
+          <li><a href="{{ base }}pricing.html">Pricing</a></li>
+          <li><a href="{{ base }}download.html">Deployment</a></li>
+          <li><a href="{{ base }}changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="title-5" style="color: var(--text-muted);">Resources</h4>
+        <ul>
+          <li><a href="{{ base }}docs.html">Documentation</a></li>
+          <li><a href="{{ base }}blog/">Blog</a></li>
+          <li><a href="{{ base }}about.html">About BadSectors</a></li>
+          <li><a href="{{ base }}contact.html">Contact</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="title-5" style="color: var(--text-muted);">Legal</h4>
+        <ul>
+          <li><a href="{{ base }}legal/terms.html">Terms of Service</a></li>
+          <li><a href="{{ base }}legal/privacy.html">Privacy Policy</a></li>
+          <li><a href="{{ base }}legal/acceptable-use.html">Acceptable Use Policy</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <small class="caption-5">&copy; <span data-year></span> BadSectors Team. Orion is provided for authorized security testing only.</small>
+      <small class="caption-5">Built in Cairo</small>
+    </div>
+  </div>
+</footer>
+
+<script src="{{ base }}assets/js/main.js?v={{ asset_v }}"></script>
+<script src="{{ base }}assets/js/orion-3d.js?v={{ asset_v }}"></script>
+{% block scripts_extra %}{% endblock %}
+</body>
+</html>

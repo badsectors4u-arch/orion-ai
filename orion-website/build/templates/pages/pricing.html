@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Pricing — Orion{% endblock %}
+{% block description %}Transparent monthly and annual plans for Orion: Free Starter, Pro Pentester, Security Team, and Enterprise Autonomous.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container" style="text-align: center;">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Pricing</span>
+    <h1 class="heading-1 hero-heading" style="margin-inline: auto;">Simple monthly quotas. No hidden tool fees.</h1>
+    <p class="body-3" style="max-width: 680px; margin-inline: auto;">
+      Start with five monthly scans free on our cloud platform, or scale up for all nineteen engines, extended AI Deep Hunter budgets, and priority concurrency.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="pricing-grid">
+      <div class="price-card" data-tilt data-reveal>
+        <div class="price-header">
+          <div class="price-badge-row">
+            <span class="caption-3 mono">Free</span>
+          </div>
+          <h2 class="heading-5">Free Starter</h2>
+          <div class="price-amount tabular">
+            <span class="heading-3">$0</span>
+            <span class="caption-2">/ month</span>
+          </div>
+          <p class="caption-2">Essential web vulnerability assessment for individual developers.</p>
+        </div>
+        <ul class="price-list">
+          <li>{{ icon("check") }} 5 scans per month</li>
+          <li>{{ icon("check") }} 4 core engines (Nmap, Headers, SSL, Katana)</li>
+          <li>{{ icon("check") }} 60 second AI Deep Hunter budget</li>
+          <li>{{ icon("check") }} Executive PDF report export</li>
+          <li>{{ icon("check") }} 1 concurrent scan</li>
+        </ul>
+        <a class="btn btn-secondary btn-block" href="/app/#/register">Start free scan</a>
+      </div>
+
+      <div class="price-card" data-tilt data-reveal>
+        <div class="price-header">
+          <div class="price-badge-row">
+            <span class="caption-3 mono">Starter</span>
+          </div>
+          <h2 class="heading-5">Pro Pentester</h2>
+          <div class="price-amount tabular">
+            <span class="heading-3">$49</span>
+            <span class="caption-2">/ month</span>
+          </div>
+          <p class="caption-2">Full scanning toolkit with AI reasoning and attack trees ($490 billed yearly).</p>
+        </div>
+        <ul class="price-list">
+          <li>{{ icon("check") }} 25 scans per month</li>
+          <li>{{ icon("check") }} 8 engines (Nmap, Nuclei, Katana, TruffleHog)</li>
+          <li>{{ icon("check") }} 300 second AI Deep Hunter budget</li>
+          <li>{{ icon("check") }} Interactive Attack Graph &amp; Chains</li>
+          <li>{{ icon("check") }} PDF and CSV report exports</li>
+          <li>{{ icon("check") }} 2 concurrent scans</li>
+        </ul>
+        <a class="btn btn-secondary btn-block" href="/app/#/register">Choose Starter</a>
+      </div>
+
+      <div class="price-card is-featured" data-tilt data-reveal>
+        <div class="price-header">
+          <div class="price-badge-row">
+            <span class="caption-3 mono">Pro</span>
+            <span class="badge-square">Recommended</span>
+          </div>
+          <h2 class="heading-5">Security Team</h2>
+          <div class="price-amount tabular">
+            <span class="heading-3">$149</span>
+            <span class="caption-2">/ month</span>
+          </div>
+          <p class="caption-2">Autonomous defense pipeline loaded with all nineteen engines ($1,490 yearly).</p>
+        </div>
+        <ul class="price-list">
+          <li>{{ icon("check") }} 100 scans per month</li>
+          <li>{{ icon("check") }} All 19 specialized security engines</li>
+          <li>{{ icon("check") }} Full AI Deep Hunter &amp; Attack Graph</li>
+          <li>{{ icon("check") }} Full Target Recon &amp; Surface Intel</li>
+          <li>{{ icon("check") }} Priority worker queue</li>
+          <li>{{ icon("check") }} 5 concurrent scans</li>
+        </ul>
+        <a class="btn btn-primary btn-block" href="/app/#/register">Choose Security Team</a>
+      </div>
+
+      <div class="price-card" data-tilt data-reveal>
+        <div class="price-header">
+          <div class="price-badge-row">
+            <span class="caption-3 mono">Enterprise</span>
+          </div>
+          <h2 class="heading-5">Enterprise Autonomous</h2>
+          <div class="price-amount tabular">
+            <span class="heading-3">$499</span>
+            <span class="caption-2">/ month</span>
+          </div>
+          <p class="caption-2">Unlimited scanning, Dark Web intel, and dedicated support ($4,990 yearly).</p>
+        </div>
+        <ul class="price-list">
+          <li>{{ icon("check") }} Unlimited monthly scans</li>
+          <li>{{ icon("check") }} All 19 engines &amp; priority queue</li>
+          <li>{{ icon("check") }} Dark Web breach intelligence monitor</li>
+          <li>{{ icon("check") }} 10 concurrent scans</li>
+          <li>{{ icon("check") }} Custom deployment &amp; SLA support</li>
+        </ul>
+        <a class="btn btn-secondary btn-block" href="/app/#/register">Launch Enterprise</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section surface-raised">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Pricing questions</span>
+      <h2 class="heading-3">Clear billing, transparent quotas.</h2>
+    </div>
+
+    <div class="faq-grid">
+      <article class="faq-card" data-reveal>
+        <h3 class="title-2">When do monthly scan quotas reset?</h3>
+        <p class="body-6">Quotas count completed and active scans within the current calendar month and reset automatically on the first day of every month.</p>
+      </article>
+
+      <article class="faq-card" data-reveal>
+        <h3 class="title-2">Do failed or cancelled scans consume quota?</h3>
+        <p class="body-6">Only queued, running, and successfully completed scans count against your monthly allowance. Failed or cancelled jobs do not lock your quota.</p>
+      </article>
+
+      <article class="faq-card" data-reveal>
+        <h3 class="title-2">Can administrators grant bonus scan credits?</h3>
+        <p class="body-6">Yes. Organizations can receive bonus scan credits directly on top of their monthly plan limit when burst capacity is needed.</p>
+      </article>
+
+      <article class="faq-card" data-reveal>
+        <h3 class="title-2">Can we deploy Orion on our own infrastructure instead?</h3>
+        <p class="body-6">Yes. You can deploy the self hosted Docker Compose build on your own servers and bring your own OpenRouter, Groq, or local Ollama model keys.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Compare Tiers</span>
+      <h2 class="heading-3">Full feature breakdown across all four plans.</h2>
+    </div>
+
+    <div class="compare-wrap" data-reveal>
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th>Free Starter</th>
+            <th>Pro Pentester</th>
+            <th>Security Team</th>
+            <th>Enterprise Autonomous</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="body-4">Monthly scan quota</td>
+            <td class="body-6">5 scans / mo</td>
+            <td class="body-6">25 scans / mo</td>
+            <td class="body-5" style="color: #FFFFFF;">100 scans / mo</td>
+            <td class="body-5" style="color: var(--ok);">Unlimited</td>
+          </tr>
+          <tr>
+            <td class="body-4">Security engines</td>
+            <td class="body-6">4 core engines</td>
+            <td class="body-6">8 engines + Nuclei</td>
+            <td class="body-5" style="color: #FFFFFF;">All 19 engines</td>
+            <td class="body-5" style="color: #FFFFFF;">All 19 engines</td>
+          </tr>
+          <tr>
+            <td class="body-4">AI Deep Hunter budget</td>
+            <td class="body-6">60s verification</td>
+            <td class="body-6">300s deep hunt</td>
+            <td class="body-5" style="color: #FFFFFF;">300s full adaptive hunt</td>
+            <td class="body-5" style="color: #FFFFFF;">Extended priority hunt</td>
+          </tr>
+          <tr>
+            <td class="body-4">Concurrent scans</td>
+            <td class="body-6">1</td>
+            <td class="body-6">2</td>
+            <td class="body-5" style="color: #FFFFFF;">5</td>
+            <td class="body-5" style="color: #FFFFFF;">10</td>
+          </tr>
+          <tr>
+            <td class="body-4">Attack Graph &amp; Recon Intel</td>
+            <td class="body-6">Summary only</td>
+            <td class="body-6">Included</td>
+            <td class="body-5" style="color: #FFFFFF;">Full interactive graph</td>
+            <td class="body-5" style="color: #FFFFFF;">Full + Dark Web Monitor</td>
+          </tr>
+          <tr>
+            <td class="body-4">Report exports</td>
+            <td class="body-6">PDF dossier</td>
+            <td class="body-6">PDF &amp; CSV</td>
+            <td class="body-5" style="color: #FFFFFF;">PDF, HTML &amp; CSV</td>
+            <td class="body-5" style="color: #FFFFFF;">PDF, HTML, CSV &amp; SLA</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

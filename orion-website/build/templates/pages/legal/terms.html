@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Terms of Service — Orion{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Legal</span>
+    <h1 class="heading-1 page-head-title">Terms of Service</h1>
+    <p class="caption-2 mono">Last updated: November 26, 2026</p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <article class="prose">
+      <p class="body-3">These Terms of Service ("Terms") govern access to and use of the Orion platform, website, and self hosted software ("Orion", "the Service") operated by the BadSectors Team ("we", "us"). By creating an account or deploying Orion, you agree to these Terms.</p>
+
+      <h2 class="heading-4">1. Account and Subscription Access</h2>
+      <p class="body-3">Access to managed cloud scanning is governed by your active monthly or annual subscription tier and monthly scan quota. Self hosted deployments remain subject to applicable open source and license terms.</p>
+
+      <h2 class="heading-4">2. Authorized Testing Only</h2>
+      <p class="body-3">Orion is a security assessment platform. You are solely responsible for ensuring you possess explicit, documented authorization before scanning any domain, IP address, or network target. Review our <a href="{{ base }}legal/acceptable-use.html">Acceptable Use Policy</a> before running any scan.</p>
+
+      <h2 class="heading-4">3. Prohibited Conduct</h2>
+      <p class="body-3">You may not scan infrastructure without owner authorization, attempt to bypass SSRF or quota controls, disrupt shared platform resources, or automate denial of service traffic through Orion.</p>
+
+      <h2 class="heading-4">4. Billing and Cancellations</h2>
+      <p class="body-3">Paid subscription tiers renew according to your chosen billing interval unless cancelled prior to renewal. You may switch or cancel your plan anytime from account settings.</p>
+
+      <h2 class="heading-4">5. No Warranty</h2>
+      <p class="body-3">Orion is provided "as is". Automated scanner outputs, AI Deep Hunter probes, and attack graphs support human security engineering reviews and do not guarantee detection of every vulnerability.</p>
+
+      <h2 class="heading-4">6. Limitation of Liability</h2>
+      <p class="body-3">To the maximum extent permitted by law, the BadSectors Team is not liable for indirect, incidental, or consequential damages resulting from use or unauthorized misuse of the Service.</p>
+
+      <h2 class="heading-4">7. Contact</h2>
+      <p class="body-3">Questions regarding these Terms: <a href="mailto:hello@orion.ai">hello@orion.ai</a>.</p>
+    </article>
+  </div>
+</section>
+
+{% endblock %}

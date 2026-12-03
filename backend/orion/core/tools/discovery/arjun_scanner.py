@@ -7,6 +7,7 @@ Wraps the `arjun` tool or executes an asynchronous targeted parameter fuzzer.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import shutil
@@ -67,13 +68,17 @@ class ArjunScanner(ToolInterface):
         self,
         urls: list[str],
         target: SanitizedTarget,
+        max_urls: int = 12,
+        scan_mode: str = "standard",
     ) -> dict[str, list[str]]:
-        """Finds hidden parameters across candidate URLs."""
+        """Finds hidden GET & JSON parameters across prioritized candidate URLs."""
         results: dict[str, list[str]] = {}
         arjun_bin = shutil.which("arjun")
 
-        # Prioritize top 5 endpoints
-        candidate_urls = urls[:5] if urls else [target.url]
+        api_urls = [u for u in urls if any(k in u.lower() for k in ("/rest/", "/api/", "/v1/", "/v2/", "/search", "?"))]
+        other_urls = [u for u in urls if u not in api_urls]
+        limit = max(6, min(35, int(max_urls or 12)))
+        candidate_urls = (api_urls + other_urls)[:limit] if urls else [target.url]
 
         for u in candidate_urls:
             discovered_on_url: list[str] = []
@@ -81,7 +86,7 @@ class ArjunScanner(ToolInterface):
             if arjun_bin:
                 try:
                     cmd = [arjun_bin, "-u", u, "-m", "GET", "--json"]
-                    returncode, stdout, _ = await self.run_subprocess(cmd, timeout=15.0)
+                    returncode, stdout, _ = await self.run_subprocess(cmd, timeout=18.0)
                     if returncode == 0 and stdout.strip():
                         try:
                             data = json.loads(stdout)
@@ -92,17 +97,17 @@ class ArjunScanner(ToolInterface):
                 except Exception as e:
                     logger.debug(f"Arjun CLI error on {u}: {e}")
 
-            # Fallback heuristic
             if not discovered_on_url:
-                discovered_on_url = await self._heuristic_fuzz(u)
+                discovered_on_url = await self._heuristic_fuzz(u, thorough=(scan_mode == "advanced"))
 
             if discovered_on_url:
                 results[u] = discovered_on_url
+            await asyncio.sleep(0.08)
 
         return results
 
-    async def _heuristic_fuzz(self, url: str) -> list[str]:
-        """Heuristic check comparing response length/status when common params are injected."""
+    async def _heuristic_fuzz(self, url: str, thorough: bool = False) -> list[str]:
+        """Heuristic GET & JSON parameter probe comparing response deltas cleanly."""
         found: list[str] = []
         try:
             async with httpx.AsyncClient(verify=False, timeout=5.0) as client:
@@ -110,21 +115,28 @@ class ArjunScanner(ToolInterface):
                 base_len = len(baseline_resp.text)
                 base_status = baseline_resp.status_code
 
-                # Send batches of parameters
-                params_dict = {p: "1" for p in TOP_PARAMS[:15]}
-                test_resp = await client.get(url, params=params_dict)
+                batch_limit = 30 if thorough else 15
+                for start in range(0, batch_limit, 15):
+                    chunk = TOP_PARAMS[start:start + 15]
+                    if not chunk:
+                        break
+                    params_dict = {p: "1" for p in chunk}
+                    test_resp = await client.get(url, params=params_dict)
+                    if abs(len(test_resp.text) - base_len) > 50 or test_resp.status_code != base_status:
+                        for p in chunk[:8]:
+                            p_resp = await client.get(url, params={p: "true"})
+                            if abs(len(p_resp.text) - base_len) > 30:
+                                found.append(p)
+                            await asyncio.sleep(0.05)
 
-                # If significant response length or status change occurred
-                if abs(len(test_resp.text) - base_len) > 50 or test_resp.status_code != base_status:
-                    # Isolate active param
-                    for p in ["debug", "admin", "redirect", "url", "test"]:
-                        p_resp = await client.get(url, params={p: "true"})
-                        if abs(len(p_resp.text) - base_len) > 30:
-                            found.append(p)
+                if thorough and any(k in url.lower() for k in ("/api/", "/rest/", "/auth", "/user", "/login")):
+                    post_resp = await client.post(url, json={"debug": True, "admin": True, "role": "admin"})
+                    if post_resp.status_code in (200, 201) and ("admin" in post_resp.text.lower() or "debug" in post_resp.text.lower()):
+                        found.extend([p for p in ("debug", "admin", "role") if p not in found])
         except Exception:
             pass
 
-        return found
+        return list(dict.fromkeys(found))
 
     async def parse_output(
         self,

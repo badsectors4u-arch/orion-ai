@@ -1,131 +1,86 @@
-"""
-Orion Security Platform — Main FastAPI Application Entrypoint.
-
-Assembles all API routers, WebSocket communication pipelines, CORS middleware,
-database initialization, and automatic Swagger documentation (/docs).
-"""
-from __future__ import annotations
-
-import logging
 import os
-import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
-from orion.api.routes import (
-    ai_router,
-    auth,
-    breaches,
-    diff,
-    knowledgebase,
-    pdf_export,
-    plans,
-    scans,
-    targets,
-    websocket,
-)
-from orion.models.database import SessionLocal, init_db
-from orion.services.kb_service import seed_knowledgebase
+from orion import config
+from orion.ratelimit import RateLimitMiddleware
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
-logger = logging.getLogger("orion.api")
+config.get_secret_key()  # fail fast: refuse to start with a weak/missing secret
+
+from orion import models  # noqa: E402,F401  (registers tables)
+from orion.api.routes import (ai_router, assets, audit, auth, auth_mfa, breaches, dashboard, diff,
+                              findings, knowledgebase, mfa, netmap, pdf_export, platform, reports, scans,
+                              setup, targets, users, ws)  # noqa: E402
+from orion.db import Base, engine, ensure_schema_updates  # noqa: E402
+
+is_prod = not config.is_dev_mode()
+
+
+class SecurityHeadersMiddleware:
+    """Pure ASGI response-hardening headers without interfering with WebSockets or per-route CSP."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope.get("path", "") or ""
+        is_auth_route = path.startswith(("/api/auth", "/api/mfa", "/api/setup"))
+
+        async def send_wrapper(message):
+            if message.get("type") == "http.response.start":
+                raw_headers = list(message.get("headers") or [])
+                existing = {k.lower() for k, _ in raw_headers}
+                defaults = [
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+                    (b"x-frame-options", b"SAMEORIGIN"),
+                ]
+                if is_auth_route:
+                    defaults.append((b"cache-control", b"no-store"))
+                for k, v in defaults:
+                    if k not in existing:
+                        raw_headers.append((k, v))
+                message = {**message, "headers": raw_headers}
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifecycle: prepares database tables and seeds OWASP Knowledgebase."""
-    logger.info("Initializing Orion database models...")
-    init_db()
-
-    # Seed OWASP Top 10 knowledgebase articles
-    db = SessionLocal()
-    try:
-        await seed_knowledgebase(db)
-    except Exception as exc:
-        logger.warning(f"Could not seed knowledgebase on startup: {exc}")
-    finally:
-        db.close()
-
-    logger.info("Orion Security Platform API startup completed.")
+    Base.metadata.create_all(engine)  # Alembic migrations replace this before the first release
+    ensure_schema_updates()
     yield
-    logger.info("Orion Security Platform API shutting down cleanly.")
 
 
 app = FastAPI(
-    title="Orion Security Platform API",
-    description=(
-        "Comprehensive REST & WebSocket API for SaaS vulnerability scanning, "
-        "AI deep hunting, attack graph generation, and automated pentest reporting."
-    ),
-    version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    title="Orion",
     lifespan=lifespan,
+    docs_url=None if is_prod else "/api/docs",
+    redoc_url=None,
+    openapi_url=None if is_prod else "/api/openapi.json",
+    swagger_ui_oauth2_redirect_url=None,
 )
-
-# ──────────────────────────────────────────────────────────────
-# CORS Middleware Configuration
-# ──────────────────────────────────────────────────────────────
-
-ALLOWED_ORIGINS = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:5173,http://localhost:3000,http://localhost:80,http://127.0.0.1:5173,http://localhost",
-).split(",")
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if "*" in ALLOWED_ORIGINS else ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=config.cors_origins(),
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+for r in (setup.router, auth.router, auth_mfa.router, mfa.router, users.router, targets.router, diff.router,
+          scans.router, findings.router, assets.router, dashboard.router, netmap.router, reports.router, ws.router,
+          audit.router, ai_router.router, breaches.router, knowledgebase.router, pdf_export.router, platform.router):
+    app.include_router(r)
 
 
-# ──────────────────────────────────────────────────────────────
-# Request Execution Timing Middleware
-# ──────────────────────────────────────────────────────────────
-
-@app.middleware("http")
-async def add_process_time_header(request: Request, call_next):
-    start_time = time.time()
-    response = await call_next(request)
-    process_time = time.time() - start_time
-    response.headers["X-Process-Time"] = f"{process_time:.4f}s"
-    return response
-
-
-# ──────────────────────────────────────────────────────────────
-# Mount API Routers
-# ──────────────────────────────────────────────────────────────
-
-app.include_router(auth.router)
-app.include_router(targets.router)
-app.include_router(diff.router)
-app.include_router(pdf_export.router)
-app.include_router(scans.router)
-app.include_router(breaches.router)
-app.include_router(knowledgebase.router)
-app.include_router(plans.router)
-app.include_router(websocket.router)
-app.include_router(ai_router.router)
-
-
-# ──────────────────────────────────────────────────────────────
-# Base Health Check Endpoint
-# ──────────────────────────────────────────────────────────────
-
-@app.get("/api/health", tags=["Health"])
-def health_check():
-    """Service health and readiness check."""
-    return {
-        "status": "ok",
-        "version": "1.0.0",
-        "platform": "Orion Security Platform",
-        "database": "connected",
-    }
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "orion-api"}

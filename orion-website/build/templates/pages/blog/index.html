@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Blog — Orion{% endblock %}
+{% block description %}Engineering notes on CVE detection coverage, architecture decisions, and how Orion verifies vulnerabilities.{% endblock %}
+{% block content %}
+
+<header class="page-head">
+  <div class="container">
+    <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Blog</span>
+    <h1 class="heading-1 page-head-title">Notes from the BadSectors Team.</h1>
+    <p class="body-3" style="max-width: 680px;">
+      Technical dispatches on CVE detection updates, AI verification architecture, and self hosted security workflows.
+    </p>
+  </div>
+</header>
+
+<section class="section-tight">
+  <div class="container">
+    <div class="grid-2">
+      <a class="card" href="{{ base }}blog/cve-watch-launch.html" style="text-decoration: none;" data-reveal>
+        <div class="blog-meta">
+          <span class="tag">CVE Watch</span>
+          <span>Nov 18, 2026</span>
+        </div>
+        <h2 class="heading-5">Introducing CVE Watch: tracking the vulnerabilities Orion catches</h2>
+        <p class="body-6">How we map upstream Nuclei template commits directly to verified detection coverage inside Orion.</p>
+      </a>
+
+      <a class="card" href="{{ base }}blog/why-self-hosted-first.html" style="text-decoration: none;" data-reveal>
+        <div class="blog-meta">
+          <span class="tag">Architecture</span>
+          <span>Nov 10, 2026</span>
+        </div>
+        <h2 class="heading-5">Why we support self hosted Docker deployment alongside the cloud platform</h2>
+        <p class="body-6">Giving engineering teams instant SaaS access while keeping full private infrastructure ownership available through Docker Compose and Ollama.</p>
+      </a>
+    </div>
+  </div>
+</section>
+
+{% endblock %}
