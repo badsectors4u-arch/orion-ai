@@ -89,7 +89,7 @@ jobs:
             -d '{"organization":"CI Org","email":"ci@example.com","username":"ciadmin","password":"Adm1n!Passphrase#1"}')
           echo "$RESP" | jq 'del(.enroll_token, .mfa_token)'
           # the password step alone must never hand out a session
-          echo "$RESP" | jq -e '(.mfa_enrollment_required == true) and (has("access_token") | not)'
+          echo "$RESP" | jq -e '((.mfa_enrollment_required == true) or (.mfa_required == true)) and (has("access_token") | not)'
       - name: API requires a real session
         run: |
           for path in /api/dashboard /api/scans /api/findings /api/assets /api/targets /api/network-map; do

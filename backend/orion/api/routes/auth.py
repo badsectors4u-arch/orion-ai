@@ -32,14 +32,22 @@ def login(payload: LoginRequest, request: Request, background_tasks: BackgroundT
         org = db.scalar(select(Organization).where(
             or_(Organization.slug == slugify(org_input), func.lower(Organization.name) == org_input.lower())))
 
-    # Lookup user by email OR username (case-insensitive)
-    query = select(User).where(
-        or_(func.lower(User.email) == account_input.lower(), func.lower(User.username) == account_input.lower())
-    )
-    if org:
-        query = query.where(User.org_id == org.id)
-
-    user = db.scalar(query)
+    # Lookup user safely (honor explicit organization and simultaneous email+username when provided)
+    user = None
+    if account_input and (not org_input or org is not None):
+        email_val = (payload.email or "").strip().lower()
+        user_val = (payload.username or "").strip().lower()
+        if not (payload.account or "").strip() and email_val and user_val:
+            query = select(User).where(
+                func.lower(User.email) == email_val, func.lower(User.username) == user_val
+            )
+        else:
+            query = select(User).where(
+                or_(func.lower(User.email) == account_input.lower(), func.lower(User.username) == account_input.lower())
+            )
+        if org:
+            query = query.where(User.org_id == org.id)
+        user = db.scalar(query)
     if user and not org:
         org = db.get(Organization, user.org_id)
 
