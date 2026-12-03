@@ -84,7 +84,7 @@ export function TargetReconIntel({ scan, findings }) {
   const hasFindingMatching = (terms) =>
     safeFindings.some((f) => terms.some((t) => (f.title || "").toLowerCase().includes(t)));
 
-  const observedHeaders = rawRecon.security_headers || rawRecon.headers || {};
+  const observedHeaders = rawRecon.security_headers || rawRecon.headers || rawRecon.tech_fingerprint?.headers || {};
   const headerSpec = [
     { key: "strict-transport-security", name: "Strict-Transport-Security (HSTS)", terms: ["hsts", "strict-transport"], impact: "Enforces HTTPS connections and mitigates TLS stripping or downgrade attacks." },
     { key: "content-security-policy", name: "Content-Security-Policy (CSP)", terms: ["csp", "content-security"], impact: "Restricts script execution sources and limits XSS exploitation surface." },
@@ -108,42 +108,79 @@ export function TargetReconIntel({ scan, findings }) {
   });
   const headersPresentCount = headersAudit.filter((h) => h.status === "present").length;
 
-  // 4. Tech Stack extracted strictly from recon telemetry
+  // 4. Tech Stack extracted strictly from recon telemetry (tech_fingerprint + cms_info + host OS/vendor)
   const techStack = [];
-  if (rawRecon.tech_fingerprint?.server) {
-    techStack.push({ name: rawRecon.tech_fingerprint.server, category: "Web Server / Runtime" });
+  const seenTechs = new Set();
+  const categorizeTech = (label) => {
+    const low = String(label || "").toLowerCase();
+    if (/(cloudflare|cloudfront|akamai|vercel|netlify|fastly)/.test(low)) return "CDN / Edge Proxy";
+    if (/(nginx|apache|litespeed|caddy|iis|envoy|gunicorn|uvicorn|openresty|werkzeug)/.test(low)) return "Web Server";
+    if (/(react|next\.js|vue|nuxt|angular|svelte|astro|vite|jquery|bootstrap|tailwind)/.test(low)) return "Frontend / UI Framework";
+    if (/(php|asp\.net|express|django|laravel|flask|fastapi|rails|java|node|graphql|swagger|openapi)/.test(low)) return "Backend / API Runtime";
+    if (/(wordpress|woocommerce|shopify|drupal|joomla|magento)/.test(low)) return "CMS / Platform";
+    if (/(tag manager|analytics|stripe|sentry)/.test(low)) return "Analytics & Integrations";
+    return "Detected Technology";
+  };
+  const addTech = (name, category) => {
+    const clean = String(name || "").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seenTechs.has(key)) return;
+    seenTechs.add(key);
+    techStack.push({ name: clean, category: category || categorizeTech(clean) });
+  };
+
+  if (rawRecon.tech_fingerprint?.server) addTech(rawRecon.tech_fingerprint.server, "Web Server / Runtime");
+  if (rawRecon.tech_fingerprint?.framework) addTech(rawRecon.tech_fingerprint.framework, "Application Framework");
+  if (rawRecon.tech_fingerprint?.cdn) addTech(rawRecon.tech_fingerprint.cdn, "CDN / Edge Proxy");
+  if (rawRecon.tech_fingerprint?.tls_version) addTech(rawRecon.tech_fingerprint.tls_version, "Transport Security");
+
+  const techLists = [
+    ...(Array.isArray(rawRecon.tech_fingerprint?.technologies) ? rawRecon.tech_fingerprint.technologies : []),
+    ...(Array.isArray(rawRecon.technologies) ? rawRecon.technologies : []),
+  ];
+  techLists.forEach((t) => {
+    if (typeof t === "string") addTech(t);
+    else if (t?.name) addTech(t.name, t.category);
+  });
+
+  if (rawRecon.cms_info?.cms_name) {
+    const cmsLabel = rawRecon.cms_info.cms_version
+      ? `${rawRecon.cms_info.cms_name} ${rawRecon.cms_info.cms_version}`
+      : rawRecon.cms_info.cms_name;
+    addTech(cmsLabel, "CMS & Framework");
   }
-  if (Array.isArray(rawRecon.technologies)) {
-    rawRecon.technologies.forEach((t) => {
-      if (typeof t === "string") techStack.push({ name: t, category: "Detected Technology" });
-      else if (t?.name) techStack.push({ name: t.name, category: t.category || "Technology" });
-    });
+  if (rawRecon.cms_info?.theme) addTech(rawRecon.cms_info.theme, "CMS Theme");
+  if (Array.isArray(rawRecon.cms_info?.plugins)) {
+    rawRecon.cms_info.plugins.forEach((p) => addTech(p, "CMS Plugin / Module"));
   }
   if (Array.isArray(scan?.hosts)) {
     scan.hosts.forEach((h) => {
-      if (h.os) techStack.push({ name: h.os, category: "Host OS Fingerprint" });
-      if (h.vendor) techStack.push({ name: h.vendor, category: "Hardware / Network Vendor" });
+      if (h.os) addTech(h.os, "Host OS Fingerprint");
+      if (h.vendor) addTech(h.vendor, "Hardware / Network Vendor");
     });
   }
 
-  // 5. Discovered endpoints from discovery crawler output or findings
+  // 5. Discovered endpoints from discovery crawler output (crawled_urls, js_endpoints, archived_urls, endpoints)
   const crawledEndpoints = [];
   const seenEps = new Set();
-  if (Array.isArray(rawDisc.endpoints)) {
-    rawDisc.endpoints.forEach((ep) => {
-      const path = typeof ep === "string" ? ep : (ep.path || ep.url);
-      if (path && !seenEps.has(path)) {
-        seenEps.add(path);
-        crawledEndpoints.push({
-          method: (typeof ep === "object" && ep.method) || "GET",
-          path,
-          status: (typeof ep === "object" && ep.status) || "-",
-          source: (typeof ep === "object" && ep.source) || "Katana / GAU",
-          type: (typeof ep === "object" && ep.type) || "Discovered Route",
-        });
-      }
-    });
-  }
+  const pushEndpoint = (ep, defaultSource, defaultType) => {
+    const path = typeof ep === "string" ? ep : (ep?.path || ep?.url);
+    if (path && !seenEps.has(path)) {
+      seenEps.add(path);
+      crawledEndpoints.push({
+        method: (typeof ep === "object" && ep.method) || "GET",
+        path,
+        status: (typeof ep === "object" && ep.status) || "-",
+        source: (typeof ep === "object" && ep.source) || defaultSource,
+        type: (typeof ep === "object" && ep.type) || defaultType,
+      });
+    }
+  };
+  if (Array.isArray(rawDisc.endpoints)) rawDisc.endpoints.forEach((ep) => pushEndpoint(ep, "Katana / GAU", "Discovered Route"));
+  if (Array.isArray(rawDisc.crawled_urls)) rawDisc.crawled_urls.forEach((ep) => pushEndpoint(ep, "Katana Crawler", "Crawled Route"));
+  if (Array.isArray(rawDisc.js_endpoints)) rawDisc.js_endpoints.forEach((ep) => pushEndpoint(ep, "LinkFinder JS", "JS API Endpoint"));
+  if (Array.isArray(rawDisc.archived_urls)) rawDisc.archived_urls.forEach((ep) => pushEndpoint(ep, "GAU / Wayback", "Archived URL"));
 
   const sslInfo = rawRecon.ssl || null;
 

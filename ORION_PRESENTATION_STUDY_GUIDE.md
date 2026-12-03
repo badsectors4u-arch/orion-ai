@@ -166,11 +166,11 @@
 تعمل المنصة بأسلوب `Hybrid CLI + Native Python Fallback`: تستدعي الأداة الأصلية الشهيرة إذا كانت مثبتة على السيرفر، وفي نفس الوقت تملك محرك Python أصلي بديل مدمج يضمن نجاح الفحص بدقة في جميع الحالات.
 
 ### المرحلة الأولى: الاستطلاع (`Phase 1: Reconnaissance — 5% to 17%`)
-1. **`HttpxScanner` (فحص السيرفر والتقنيات)**
-   - الوظيفة: أخذ البصمة التقنية (`Tech Fingerprint`) للهدف.
-   - كيف تعمل: ترسل طلبات HTTP/HTTPS لاستخراج `Status Code` وعنوان الصفحة و`Server Banner` والـ `CDN` والتقنيات المستخدمة.
-   - ماذا تخرج: كائن `TechFingerprint` مع الـ `Response Headers`.
-   - مثال سريع: تكتشف أن السيرفر يعمل بـ `Nginx 1.24` خلف `Cloudflare` مع رد `200 OK`.
+1. **`HttpxScanner` (فحص السيرفر وتحديد التكنولوجي `Tech Stack`)**
+   - الوظيفة: استخراج البصمة التقنية الكاملة (`TechFingerprint`: السيرفر، لغات وأطر البرمجة، الـ `CDN`، ونسخة الـ `TLS`).
+   - كيف تعمل: تشغل `httpx -tech-detect` أو المحرك المدمج (`_detect_stack`) الذي يحلل ترويسات الـ HTTP (`Server, X-Powered-By, X-Generator, Via`)، والكوكيز (`PHPSESSID, JSESSIONID, laravel_session, csrftoken, connect.sid`)، وأكواد الصفحة و`<meta name="generator">` لكشف `Nginx, Apache, Cloudflare, Vercel, Next.js, React, Vue, Angular, WordPress, Shopify, Django, Laravel, FastAPI, Swagger, Stripe`، وتعرضها في تاب `Tech Stack` وفي ملخص التقرير.
+   - ماذا تخرج: كائن `TechFingerprint` مع الـ `Response Headers` وتنبيه كشف إصدار السيرفر.
+   - مثال سريع: تكتشف أن الهدف يعمل بـ `Nginx 1.24` خلف `Cloudflare` ومبني بـ `Next.js` و `React` و `Express`.
 2. **`WhatWebScanner` (كشف الـ `CMS` والأطر البرمجية)**
    - الوظيفة: تحديد نوع نظام إدارة المحتوى (`CMS`) أو الـ Framework.
    - كيف تعمل: تحلل الترويسات ومسارات الكود ومؤشرات الأنظمة مثل `WordPress, Drupal, Joomla, Shopify`.
@@ -274,7 +274,19 @@
 
 ### البنية المشتركة للذكاء الاصطناعي
 - **`UniversalAIAdapter` (`backend/orion/ai/universal_ai_adapter.py`)**: يوحد الاتصال بين `Groq Cloud`، أو مفتاح العميل الخاص `BYOK` (`OpenAI / DeepSeek / OpenRouter`)، أو `Ollama` المحلي، مع تجربة سلسلة `fallback_models` تلقائياً.
-- **`DataMasker` (`backend/orion/ai/data_masker.py`)**: يستبدل كل `IPv4/IPv6` والإيميلات واسم النطاق والـ URL برموز مؤقتة مثل `[REDACTED-HOST-1]` قبل خروج البيانات للخارج ثم يعيدها داخلياً بعد الرد.
+- **كيف يعمل `DataMasker` (`backend/orion/ai/data_masker.py`)؟**
+  1. **عزل كل فحص (`create_fresh()`)**: ينشئ محرك الفحص نسخة جديدة تماماً من `DataMasker` لكل فحص (`ScanOrchestrator`) لمنع تداخل بيانات أي عميل أو مهمة Celery أخرى.
+  2. **تسجيل الهدف مسبقاً (`add_known()`)**: يسجل `hostname` و `URL` الخاص بالهدف، وعند التنظيف (`mask_text()`) يرتب القيم المسجلة **من الأطول للأقصر** حتى يستبدل الرابط الكامل قبل اسم الدومين المختصر.
+  3. **كشف الأنماط بالـ Regex**: يطابق تلقائياً `ipv4_pattern` و `ipv6_pattern` و `email_pattern`، ويستبدل كل قيمة فريدة برمز متسلسل ثابت داخل الفحص مثل `[REDACTED-HOST-1]` و `[REDACTED-IP-2]` و `[REDACTED-EMAIL-3]` (بنفس الرمز عند تكرار القيمة لكي لا يتشتت الـ AI).
+  4. **الاسترجاع الداخلي (`unmask_text()`)**: بعد رجوع رد الـ AI، يعيد `DataMasker` القيم الأصلية محلياً في الذاكرة عبر قاموس `placeholder_to_original` قبل حفظ التقرير في القاعدة.
+
+### كيف يعمل `SSRF Guard` (`backend/orion/core/ssrf_guard.py`)؟
+تحمي هذه الطبقة الموحدة كلاً من طلبات `HTTPX` و متصفح `Playwright` و الـ `Webhooks` من اختراق الشبكة الداخلية عبر 5 حواجز متتالية:
+1. **فحص البنية والـ URL (`_parse_and_check_literal`)**: يسمح فقط ببروتوكولي `http` و `https` ويرفض أي `username:password@` مدمجة في الرابط.
+2. **قائمة أسماء الخدمات الداخلية المحظورة (`INTERNAL_SERVICE_HOSTS`)**: يمنع فوراً أي اتصال بـ `localhost`, `host.docker.internal`, `metadata.google.internal`, `kubernetes.default`, وأسماء حاويات المنصة (`postgres`, `redis`, `api`, `nginx`, `scanner`).
+3. **الحظر الدائم لنطاقات IP الخطرة (`_is_never_allowed_ip`)**: حتى لو سُمح بفحص شبكة داخلية مفوّضة (`allow_private=True`)، يظل محظوراً للأبد أي عنوان `Loopback` (`127.0.0.0/8`), `Link-Local / Cloud Metadata` (`169.254.169.254`), `Multicast`, `Reserved`, `IPv4-mapped IPv6`, ونطاق **`CGNAT (100.64.0.0/10)`**.
+4. **فحص `DNS` قبل الاتصال (`validate_outbound_url` / `async_validate_outbound_url`)**: يحل اسم الدومين عبر `socket.getaddrinfo` (بمهلة `DNS_TIMEOUT_SECONDS = 3.0`) ويتأكد من أن كل الـ IPs العائدة آمنة لمنع خدعة `DNS Rebinding`.
+5. **اعتراض التحويلات ومتصفح Playwright (`sync_ssrf_event_hooks`, `async_ssrf_event_hooks`, `install_playwright_ssrf_route`)**: يربط Hook على كل طلب صادر داخل `httpx` وداخل `page.route("**/*")` في `Playwright`، بحيث لو أعاد الهدف تحويل `HTTP 302` أو `iframe` إلى `127.0.0.1` أو `169.254.169.254` يُقطع الطلب فوراً قبل الخروج.
 
 ### الأدوار السبعة بالتفصيل
 1. **`ReconAnalyzer` — في المرحلة 1 (`Decision Point #1`)**:
@@ -449,5 +461,12 @@ health           -> GET /api/health
     - ينشئ `DataMasker` نسخة معزولة لكل فحص تستبدل كل الـ IPs والإيميلات وأسماء النطاقات برموز `[REDACTED-*]` قبل الإرسال وتعيدها محلياً بعد الرد، كما يمكن للعميل تشغيل نموذج `Ollama` محلي بالكامل.
 35. **لماذا فصلتم الفحص عبر `Celery + Redis` ووضعتم `WebSocket` للمتابعة؟**
     - لأن الفحص المتقدم قد يمتد إلى 30 دقيقة؛ تشغيله في طابور منفصل يحافظ على سرعة FastAPI ويعزل أدوات الفحص في حاوية مقيدة، بينما ينقل الـ `WebSocket` الحالة كل ثانية للواجهة بعد إرسال التوكن في أول رسالة JSON وليس في الرابط.
+36. **ما فائدة منصة Orion إذا كان يمكنني استخدام أي AI Agent عام لعمل Hunt على الهدف مباشرة؟**
+    - الـ AI Agent العام مجرد نموذج لغوي للمحادثة بدون حوكمة أو أدوات فحص حقيقية؛ أما **Orion** فتحوّله إلى منصة أمن سيبراني متكاملة للشركات عبر 5 فروق جوهرية:
+      1. **بوابة التفويض القانوني (`gate.py`)**: الـ Agent العشوائي قد يضرب أي موقع بدون إذن، بينما Orion تمنع الفحص تماماً دون توقيع `attestation_text` وموافقة الأدمن وإعادة الفحص داخل الـ `Worker`.
+      2. **حماية الخصوصية (`DataMasker`) والـ Local AI**: تمنع تسرب بيانات الشركة السرية للسحابة عبر استبدال الآي بي والإيميلات والدومين بـ `[REDACTED-*]` أو تشغيل `Ollama` محلياً.
+      3. **أدوات فحص حقيقية + متصفح فعلي**: الـ LLM لا يفتح `Raw Sockets` مثل `Nmap` ولا يشغّل `Chromium` عبر `Playwright` لكشف `DOM XSS` ولا يختبر 24 توقيع خطأ SQL؛ Orion تدير 19 أداة فحص وتُثبت الثغرة بأدلة قاطعة (`77*77=5929`, `orion_xxe_canary_91`).
+      4. **ذاكرة مؤسسية وربط سببي (`Fingerprint` + `Attack Graph`)**: تحفظ البصمة `sha256` لمنع التكرار، وتعيد فتح الثغرة العائدة (`Reopened`)، وتقارن الفحوصات (`Scan Diff`)، وتربط الثغرات في `Attack Graph` يظهر تصعيد الهجوم (`Pivot -> Impact`).
+      5. **عزل واستمرارية (`SSRF Guard + Docker + Offline Fallback`)**: تحمي المنصة نفسها من خداع `SSRF` وتفصل حاوية الفحص عن الأسرار، وإذا انقطع الـ AI يكمل النظام عبر `Rule-Based Fallback` ويصدر تقارير `PDF/HTML/CSV`.
 
 </div>

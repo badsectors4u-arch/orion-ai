@@ -26,6 +26,131 @@ from orion.core.tools.base_tool import ToolInterface
 logger = logging.getLogger(__name__)
 
 
+_HEADER_SERVER_HINTS: tuple[tuple[str, str], ...] = (
+    ("nginx", "Nginx"),
+    ("apache", "Apache HTTP Server"),
+    ("litespeed", "LiteSpeed"),
+    ("caddy", "Caddy"),
+    ("microsoft-iis", "Microsoft IIS"),
+    ("openresty", "OpenResty"),
+    ("envoy", "Envoy Proxy"),
+    ("gunicorn", "Gunicorn"),
+    ("uvicorn", "Uvicorn"),
+    ("werkzeug", "Werkzeug / Flask"),
+    ("express", "Express.js"),
+    ("kestrel", "ASP.NET Kestrel"),
+)
+
+_COOKIE_HINTS: tuple[tuple[str, str], ...] = (
+    ("phpsessid", "PHP"),
+    ("jsessionid", "Java / Servlet"),
+    ("asp.net_sessionid", "ASP.NET"),
+    (".aspxauth", "ASP.NET"),
+    ("laravel_session", "Laravel"),
+    ("csrftoken", "Django"),
+    ("_rails_session", "Ruby on Rails"),
+    ("connect.sid", "Express.js"),
+    ("__cf_bm", "Cloudflare"),
+    ("cf_clearance", "Cloudflare"),
+)
+
+_BODY_TECH_HINTS: tuple[tuple[str, str], ...] = (
+    ("/_next/static/", "Next.js"),
+    ("__next_data__", "Next.js"),
+    ("/_nuxt/", "Nuxt.js"),
+    ("__nuxt__", "Nuxt.js"),
+    ("ng-version", "Angular"),
+    ("@angular/core", "Angular"),
+    ("data-reactroot", "React"),
+    ('id="root"', "React"),
+    ("_reactlistening", "React"),
+    ("vue.min.js", "Vue.js"),
+    ("vue.global", "Vue.js"),
+    ("__vue__", "Vue.js"),
+    ("sveltekit", "SvelteKit"),
+    ("astro-island", "Astro"),
+    ("/@vite/client", "Vite"),
+    ("wp-content", "WordPress"),
+    ("wp-includes", "WordPress"),
+    ("woocommerce", "WooCommerce"),
+    ("cdn.shopify.com", "Shopify"),
+    ("shopify.theme", "Shopify"),
+    ("drupal.js", "Drupal"),
+    ("/media/jui/", "Joomla"),
+    ("mage/cookies", "Magento"),
+    ("bootstrap.min.css", "Bootstrap"),
+    ("bootstrap.bundle", "Bootstrap"),
+    ("jquery.min.js", "jQuery"),
+    ("tailwindcss", "Tailwind CSS"),
+    ("swagger-ui", "Swagger / OpenAPI"),
+    ("googletagmanager.com", "Google Tag Manager"),
+    ("google-analytics.com", "Google Analytics"),
+    ("js.stripe.com", "Stripe"),
+    ("sentry.io", "Sentry"),
+)
+
+
+def _detect_stack(headers_dict: dict[str, str], body: str, server: Optional[str]) -> tuple[list[str], Optional[str]]:
+    """Extract deduplicated technologies and CDN/edge provider from headers, cookies, and HTML."""
+    techs: list[str] = []
+    cdn: Optional[str] = None
+    low_body = body.lower()
+    server_low = (server or "").lower()
+    cookies_low = headers_dict.get("set-cookie", "").lower()
+
+    if "cf-ray" in headers_dict or "cloudflare" in server_low or "__cf_bm" in cookies_low:
+        cdn = "Cloudflare"
+    elif "x-amz-cf-id" in headers_dict or "cloudfront" in server_low:
+        cdn = "Amazon CloudFront"
+    elif "x-akamai-transformed" in headers_dict:
+        cdn = "Akamai"
+    elif "x-vercel-id" in headers_dict or "vercel" in server_low:
+        cdn = "Vercel"
+    elif "x-nf-request-id" in headers_dict or "netlify" in server_low:
+        cdn = "Netlify"
+    elif "fastly-restarts" in headers_dict or "fastly" in headers_dict.get("via", "").lower():
+        cdn = "Fastly"
+
+    if server:
+        techs.append(server.split("/")[0].strip())
+        for needle, label in _HEADER_SERVER_HINTS:
+            if needle in server_low and label not in techs:
+                techs.append(label)
+
+    for hdr_name in ("x-powered-by", "x-generator"):
+        val = headers_dict.get(hdr_name, "").strip()
+        if val:
+            techs.append(val)
+
+    if "x-aspnet-version" in headers_dict or "x-aspnetmvc-version" in headers_dict:
+        techs.append("ASP.NET")
+
+    for needle, label in _COOKIE_HINTS:
+        if needle in cookies_low:
+            techs.append(label)
+
+    for needle, label in _BODY_TECH_HINTS:
+        if needle in low_body:
+            techs.append(label)
+
+    gen_meta = re.search(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']([^"\']+)["\']', body, re.I)
+    if gen_meta:
+        techs.append(gen_meta.group(1).strip())
+
+    if cdn:
+        techs.append(cdn)
+
+    # Preserve order and remove empty/duplicate items (case-insensitive)
+    seen: set[str] = set()
+    unique_techs: list[str] = []
+    for item in techs:
+        clean = item.strip()
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            unique_techs.append(clean)
+    return unique_techs, cdn
+
+
 class HttpxScanner(ToolInterface):
     name = "httpx"
 
@@ -159,32 +284,12 @@ class HttpxScanner(ToolInterface):
                 status_code = resp.status_code
                 headers_dict = {k.lower(): v for k, v in resp.headers.items()}
                 server = headers_dict.get("server")
-
-                # Detect CDN
-                if "cf-ray" in headers_dict or "cloudflare" in (server or "").lower():
-                    cdn = "Cloudflare"
-                elif "x-amz-cf-id" in headers_dict or "cloudfront" in (server or "").lower():
-                    cdn = "Amazon CloudFront"
-                elif "x-akamai-transformed" in headers_dict:
-                    cdn = "Akamai"
-
-                # Extract title
                 body = resp.text
                 match = re.search(r"<title>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
                 if match:
                     title = match.group(1).strip()
 
-                # Basic Tech detection heuristics
-                if "x-powered-by" in headers_dict:
-                    techs.append(headers_dict["x-powered-by"])
-                if "wp-content" in body or "wp-includes" in body:
-                    techs.append("WordPress")
-                if "react" in body.lower() or 'id="root"' in body or 'id="__next"' in body:
-                    techs.append("React")
-                if "vue" in body.lower() or 'id="app"' in body:
-                    techs.append("Vue.js")
-                if server:
-                    techs.append(server.split("/")[0])
+                techs, cdn = _detect_stack(headers_dict, body, server)
 
                 if server and re.search(r"/\d+(\.\d+)*", server):
                     vulns.append(
@@ -206,7 +311,7 @@ class HttpxScanner(ToolInterface):
 
         fingerprint = TechFingerprint(
             server=server,
-            technologies=list(set(techs)),
+            technologies=techs,
             cdn=cdn,
             status_code=status_code,
             title=title,

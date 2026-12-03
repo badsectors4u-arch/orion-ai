@@ -690,3 +690,31 @@ def test_persistent_sliding_session_refresh(otp_env):
     assert me.json()["email"] == "admin@acme.test"
 
 
+def test_target_technology_fingerprinting():
+    from orion.core.tools.recon.httpx_scanner import _detect_stack
+
+    headers = {
+        "server": "nginx/1.24.0",
+        "cf-ray": "88abcd-CAI",
+        "x-powered-by": "Express",
+        "set-cookie": "connect.sid=abc; laravel_session=xyz",
+    }
+    html = """
+    <html>
+      <head>
+        <meta name="generator" content="WordPress 6.5" />
+        <script src="/_next/static/chunks/main.js"></script>
+        <link rel="stylesheet" href="/assets/bootstrap.min.css" />
+        <script src="https://js.stripe.com/v3/"></script>
+      </head>
+      <body><div id="root">wp-content woocommerce</div></body>
+    </html>
+    """
+    techs, cdn = _detect_stack(headers, html, headers["server"])
+    assert cdn == "Cloudflare"
+    low = {t.lower() for t in techs}
+    for expected in ("nginx", "express", "wordpress", "woocommerce", "next.js", "react", "bootstrap", "stripe", "laravel", "cloudflare"):
+        assert expected in low, f"Missing {expected} in {techs}"
+
+
+
