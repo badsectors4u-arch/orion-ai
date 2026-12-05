@@ -113,7 +113,7 @@ const ok = (name, cond, extra = "") => {
   await dialog().getByRole("button", { name: "Close" }).click();
   ok("dialog closes cleanly", (await dialog().count()) === 0);
 
-  // ---- 4. New Security Scan Flow (including selectable Advanced Deep Audit + ETA/Email) ----
+  // ---- 4. New Security Scan Flow (including Web Auth Inputs, Advanced Deep Audit + ETA/Email) ----
   await page.getByRole("button", { name: "New scan" }).click();
   ok("new scan modal opens", (await dlgTitle()) === "New Security Scan");
   await shot("04-new-scan");
@@ -124,6 +124,26 @@ const ok = (name, cond, extra = "") => {
     (await dialog().getByText("Deep AI", { exact: true }).isVisible())
   );
 
+  await dialog().getByRole("button", { name: /Web & AI Pipeline/ }).click();
+  await dialog().getByText(/Does this site require authentication\?/).waitFor();
+  await dialog().getByRole("button", { name: /Yes · Login Required/ }).click();
+  await dialog().getByLabel("Target Username or Email").waitFor();
+  await dialog().getByLabel("Target Username or Email").fill("qa@example.com");
+  await dialog().getByLabel("Target Password").fill("SafePass!123");
+  await dialog().getByLabel("Login Path (optional)").fill("/login");
+  ok("target authentication reveals credential inputs with non-LLM safeguard note",
+    (await dialog().getByLabel("Target Password").getAttribute("type")) === "password" &&
+    await vis(dialog().getByText(/never exposed to LLM prompts or code execution/))
+  );
+  await dialog().getByLabel("Website URL or hostname").fill("https://example.com");
+  await dialog().getByRole("button", { name: /Check target and prepare plan/ }).click();
+  await dialog().getByText(/Authenticated target login configured/).waitFor();
+  ok("authenticated scan plan shows masked credential notice cleanly",
+    await vis(dialog().getByText(/Authenticated target login configured/))
+  );
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "New scan" }).click();
   await dialog().getByRole("button", { name: /Advanced Deep Audit/ }).click();
   await dialog().getByLabel(/Advanced scan duration in minutes/).waitFor();
   await dialog().getByRole("button", { name: /20m/ }).click();
@@ -292,6 +312,14 @@ const ok = (name, cond, extra = "") => {
   await page.getByRole("button", { name: /Compare Scans/ }).click();
   ok("scan diff compares and displays delta tiles", await vis(page.getByText(/Resolved Vulnerabilities/)));
   await shot("14-reports-diff");
+
+  // ---- 10b. Delete Scan & Report ----
+  await page.getByRole("button", { name: "Scan Reports", exact: true }).click();
+  await page.getByRole("heading", { name: /Scan Reports & Dossiers/, level: 1 }).waitFor();
+  await page.getByLabel("Delete scan s3").click();
+  await page.getByLabel("Confirm delete scan s3").click();
+  await rowsAre(page.locator(".report-card"), 2);
+  ok("deleting a scan removes it and its report card from Scan Reports", (await page.locator(".report-card").count()) === 2);
 
   // ---- 11. Settings, UpgradeModal, Appearance Light/Dark + Reload Persistence ----
   await page.getByRole("button", { name: "Settings & AI Config", exact: true }).click();

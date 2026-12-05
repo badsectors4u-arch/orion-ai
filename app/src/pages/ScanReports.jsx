@@ -4,13 +4,13 @@ import { ScoreRing, SeverityStackedBar } from "../charts.jsx";
 import { useApp } from "../context.jsx";
 import { Icon } from "../icons.jsx";
 import { Empty, ErrorBox, PageHeader, SevCounts, Spinner, StatusPill } from "../ui.jsx";
-import { FindingDetail, ScanDetail } from "./shared.jsx";
+import { DeleteScanButton, FindingDetail, ScanDetail } from "./shared.jsx";
 import { ago, cap, errMsg, fmtDate } from "../util.js";
 
 const DONE = ["success", "failed", "cancelled"];
 
 export default function ScanReports({ focusScan, clearFocus }) {
-  const { tick, setActiveScanId } = useApp();
+  const { tick, setActiveScanId, can, refresh } = useApp();
   const [scans, setScans] = useState(null);
   const [err, setErr] = useState("");
   const [search, setSearch] = useState("");
@@ -122,7 +122,14 @@ export default function ScanReports({ focusScan, clearFocus }) {
         </div>
         <ErrorBox error={err} />
         <div className="panel">
-          <ScanDetail id={selectedScanId} onOpenFinding={(fid) => setSelectedFindingId(fid)} />
+          <ScanDetail
+            id={selectedScanId}
+            onOpenFinding={(fid) => setSelectedFindingId(fid)}
+            onDeleted={(deletedId) => {
+              setScans((prev) => (prev ? prev.filter((x) => x.id !== deletedId) : prev));
+              handleBackToReports();
+            }}
+          />
         </div>
       </div>
     );
@@ -237,6 +244,18 @@ export default function ScanReports({ focusScan, clearFocus }) {
                   <button type="button" className="btn small ghost" onClick={(e) => handleViewHtml(e, s.id)}>
                     HTML
                   </button>
+                  {can("scans:run") && (
+                    <DeleteScanButton
+                      scanId={s.id}
+                      compact
+                      label="Delete"
+                      onError={setErr}
+                      onDeleted={(deletedId) => {
+                        setScans((prev) => (prev ? prev.filter((x) => x.id !== deletedId) : prev));
+                        refresh();
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             );

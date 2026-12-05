@@ -3,10 +3,11 @@ import { api, saveFile, viewReport } from "../api.js";
 import { useApp } from "../context.jsx";
 import { Icon } from "../icons.jsx";
 import { Empty, ErrorBox, PageHeader, SevCounts, SevPill, Spinner, StatusPill } from "../ui.jsx";
+import { DeleteScanButton } from "./shared.jsx";
 import { cap, errMsg, fmtDate } from "../util.js";
 
 export default function Reports() {
-  const { openReport } = useApp();
+  const { openReport, can, refresh } = useApp();
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState("");
   const [activeTab, setActiveTab] = useState("library");
@@ -212,6 +213,20 @@ export default function Reports() {
                           <button type="button" className="btn small ghost" onClick={() => saveFile(`/reports/${s.id}/csv`, `orion-findings-${s.id.slice(0, 8)}.csv`).catch((e) => setErr(errMsg(e)))}>
                             CSV
                           </button>
+                          {can("scans:run") && (
+                            <DeleteScanButton
+                              scanId={s.id}
+                              compact
+                              label=""
+                              onError={setErr}
+                              onDeleted={(deletedId) => {
+                                setRows((prev) => (prev ? prev.filter((x) => x.id !== deletedId) : prev));
+                                if (scanA === deletedId) { setScanA(""); setDiffResult(null); }
+                                if (scanB === deletedId) { setScanB(""); setDiffResult(null); }
+                                refresh();
+                              }}
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>

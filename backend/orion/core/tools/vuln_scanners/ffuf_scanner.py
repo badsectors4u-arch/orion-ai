@@ -18,7 +18,9 @@ from typing import Any, Optional
 from urllib.parse import urljoin
 
 import httpx
+from urllib.parse import urljoin, urlparse
 from orion.core.schemas import SanitizedTarget, VulnerabilityItem
+from orion.core.ssrf_guard import allow_private_for_target, async_ssrf_event_hooks
 from orion.core.tools.base_tool import ToolInterface
 
 logger = logging.getLogger(__name__)
@@ -158,8 +160,33 @@ class FfufScanner(ToolInterface):
     async def _fallback_fuzz(self, target: SanitizedTarget) -> list[VulnerabilityItem]:
         vulns: list[VulnerabilityItem] = []
         base = target.url.rstrip("/")
+        target_host = (target.hostname or "").lower()
 
-        async with httpx.AsyncClient(verify=False, timeout=5.0, follow_redirects=False) as client:
+        base_h = target_host[4:] if target_host.startswith("www.") else target_host
+        allowed_site_hosts = {target_host, base_h, f"www.{base_h}"}
+
+        def _same_site(u: str) -> bool:
+            return (urlparse(u).hostname or "").lower() in allowed_site_hosts
+
+        async with httpx.AsyncClient(
+            verify=False,
+            timeout=5.0,
+            follow_redirects=False,
+            event_hooks=async_ssrf_event_hooks(allow_private=allow_private_for_target(target)),
+        ) as client:
+            # Resolve canonical root redirect (e.g. youtube.com -> www.youtube.com) cleanly once
+            try:
+                root_r = await client.get(f"{base}/")
+                if root_r.status_code in (301, 302, 307, 308):
+                    loc = root_r.headers.get("location", "")
+                    if loc:
+                        canon = urljoin(f"{base}/", loc)
+                        canon_u = urlparse(canon)
+                        if canon_u.scheme in ("http", "https") and _same_site(canon) and canon_u.path in ("", "/"):
+                            base = f"{canon_u.scheme}://{canon_u.netloc}"
+            except Exception:
+                pass
+
             # Capture SPA catch-all / soft-404 baseline so client-side routers don't create false path exposures
             soft404_len = -1
             soft404_sample = ""
@@ -173,37 +200,43 @@ class FfufScanner(ToolInterface):
             except Exception:
                 pass
 
+            def _not_html(t: str) -> bool:
+                low = t[:800].lower()
+                return "<html" not in low and "<!doctype html" not in low
+
             content_validators = {
-                ".env": lambda t: any(k in t for k in ("DB_", "APP_KEY=", "SECRET", "PASSWORD=", "API_KEY=")),
-                ".git/HEAD": lambda t: "ref:" in t.lower(),
-                "backup.sql": lambda t: any(k in t.upper() for k in ("CREATE TABLE", "INSERT INTO", "DROP TABLE", "SQLITE")),
-                "dump.sql": lambda t: any(k in t.upper() for k in ("CREATE TABLE", "INSERT INTO", "DROP TABLE", "SQLITE")),
-                "config.php.bak": lambda t: "<?php" in t.lower() or "define(" in t.lower(),
-                "ftp/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /")),
-                "encryptionkeys/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /", "jwt.pub", ".key")),
-                "encryptionkeys/jwt.pub": lambda t: "BEGIN PUBLIC KEY" in t or "BEGIN RSA PUBLIC KEY" in t,
-                "support/logs": lambda t: any(k in t.lower() for k in ("listing directory", "index of /", "access.log", "error.log")),
-                "backup/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /")),
-                "backups/": lambda t: any(k in t.lower() for k in ("listing directory", "index of /")),
-                "metrics": lambda t: ("# help " in t.lower() or "# type " in t.lower()) and "<html" not in t.lower(),
-                "rest/admin/application-configuration": lambda t: '"config"' in t.lower() and "<html" not in t.lower(),
-                "package.json": lambda t: '"dependencies"' in t.lower() and '"name"' in t.lower() and "<html" not in t.lower(),
-                "composer.json": lambda t: ('"require"' in t.lower() or '"name"' in t.lower()) and "<html" not in t.lower(),
-                "docker-compose.yml": lambda t: "services:" in t.lower() and "<html" not in t.lower(),
-                "Dockerfile": lambda t: "FROM " in t and "<html" not in t.lower(),
-                "terraform.tfstate": lambda t: '"resources"' in t.lower() and '"terraform_version"' in t.lower() and "<html" not in t.lower(),
-                "api-docs/": lambda t: "swagger" in t.lower(),
-                "actuator/env": lambda t: "propertysources" in t.lower() and "<html" not in t.lower(),
-                "graphql": lambda t: any(k in t.lower() for k in ("graphiql", "graphql", '"errors"', '"data"')) and "app-root" not in t.lower(),
-                "phpinfo.php": lambda t: "php version" in t.lower() or "phpinfo()" in t.lower(),
-                ".well-known/security.txt": lambda t: ("contact:" in t.lower() or "encryption:" in t.lower()) and "<html" not in t.lower(),
-                ".ds_store": lambda t: "<html" not in t.lower(),
-                ".DS_Store": lambda t: "<html" not in t.lower(),
-                "web.config": lambda t: "<configuration" in t.lower() or "<system.web" in t.lower(),
-                "crossdomain.xml": lambda t: "<cross-domain-policy" in t.lower(),
-                "robots.txt": lambda t: ("user-agent:" in t.lower() or "disallow:" in t.lower()) and "<html" not in t.lower(),
-                "swagger-ui.html": lambda t: "swagger" in t.lower(),
-                "api/swagger.json": lambda t: '"swagger"' in t.lower() or '"openapi"' in t.lower() or '"paths"' in t.lower(),
+                ".env": lambda t, raw: _not_html(t) and any(k in t for k in ("DB_", "APP_KEY=", "SECRET_KEY=", "PASSWORD=", "API_KEY=")),
+                ".git/HEAD": lambda t, raw: _not_html(t) and ("ref: refs/" in t.lower() or bool(re.match(r"^[0-9a-f]{40}\s*$", t.strip()))),
+                "backup.sql": lambda t, raw: _not_html(t) and any(k in t.upper() for k in ("CREATE TABLE", "INSERT INTO", "DROP TABLE", "SQLITE FORMAT")),
+                "dump.sql": lambda t, raw: _not_html(t) and any(k in t.upper() for k in ("CREATE TABLE", "INSERT INTO", "DROP TABLE", "SQLITE FORMAT")),
+                "config.php.bak": lambda t, raw: "<?php" in t.lower() or ("define(" in t.lower() and _not_html(t)),
+                "ftp/": lambda t, raw: any(k in t.lower() for k in ("listing directory", "index of /")),
+                "encryptionkeys/": lambda t, raw: any(k in t.lower() for k in ("listing directory", "index of /", "jwt.pub", ".key")),
+                "encryptionkeys/jwt.pub": lambda t, raw: "BEGIN PUBLIC KEY" in t or "BEGIN RSA PUBLIC KEY" in t,
+                "support/logs": lambda t, raw: any(k in t.lower() for k in ("listing directory", "index of /", "access.log", "error.log")),
+                "backup/": lambda t, raw: any(k in t.lower() for k in ("listing directory", "index of /")),
+                "backups/": lambda t, raw: any(k in t.lower() for k in ("listing directory", "index of /")),
+                "metrics": lambda t, raw: _not_html(t) and ("# help " in t.lower() or "# type " in t.lower()),
+                "rest/admin/application-configuration": lambda t, raw: _not_html(t) and '"config"' in t.lower() and t.lstrip().startswith("{"),
+                "package.json": lambda t, raw: _not_html(t) and '"dependencies"' in t.lower() and '"name"' in t.lower() and t.lstrip().startswith("{"),
+                "composer.json": lambda t, raw: _not_html(t) and ('"require"' in t.lower() or '"name"' in t.lower()) and t.lstrip().startswith("{"),
+                "docker-compose.yml": lambda t, raw: _not_html(t) and "services:" in t.lower() and ("image:" in t.lower() or "build:" in t.lower()),
+                "Dockerfile": lambda t, raw: _not_html(t) and bool(re.search(r"^\s*FROM\s+[a-z0-9_./:-]+", t, re.I | re.M)),
+                "terraform.tfstate": lambda t, raw: _not_html(t) and '"resources"' in t.lower() and '"terraform_version"' in t.lower(),
+                "api-docs/": lambda t, raw: "swagger" in t.lower() and ("openapi" in t.lower() or "swagger-ui" in t.lower()),
+                "actuator/env": lambda t, raw: _not_html(t) and '"propertysources"' in t.lower(),
+                "graphql": lambda t, raw: (_not_html(t) and ('"errors"' in t.lower() or '"data"' in t.lower()) and t.lstrip().startswith("{")) or "<title>graphiql" in t.lower(),
+                "phpmyadmin/": lambda t, raw: "phpmyadmin" in t.lower() and ("pma_" in t.lower() or "token" in t.lower()),
+                "server-status": lambda t, raw: "apache server status" in t.lower(),
+                "phpinfo.php": lambda t, raw: "php version" in t.lower() and "php credits" in t.lower(),
+                ".well-known/security.txt": lambda t, raw: _not_html(t) and "contact:" in t.lower(),
+                ".ds_store": lambda t, raw: raw.startswith(b"\x00\x00\x00\x01Bud1"),
+                ".DS_Store": lambda t, raw: raw.startswith(b"\x00\x00\x00\x01Bud1"),
+                "web.config": lambda t, raw: _not_html(t) and ("<configuration" in t.lower() or "<system.web" in t.lower()),
+                "crossdomain.xml": lambda t, raw: _not_html(t) and "<cross-domain-policy" in t.lower(),
+                "robots.txt": lambda t, raw: _not_html(t) and ("user-agent:" in t.lower() or "disallow:" in t.lower()),
+                "swagger-ui.html": lambda t, raw: "swagger-ui" in t.lower() and ("swagger" in t.lower()),
+                "api/swagger.json": lambda t, raw: _not_html(t) and ('"swagger"' in t.lower() or '"openapi"' in t.lower()) and '"paths"' in t.lower(),
             }
 
             def _is_soft404_match(resp_body: str) -> bool:
@@ -235,17 +268,28 @@ class FfufScanner(ToolInterface):
                             break
                         continue
                     consecutive_503 = 0
-                    if resp.status_code not in (200, 301, 302):
+                    # Follow at most 1 same-path trailing-slash/www canonical redirect safely
+                    if resp.status_code in (301, 302, 307, 308):
+                        loc = resp.headers.get("location", "")
+                        if not loc:
+                            continue
+                        redir = urljoin(test_url, loc)
+                        r_u, t_u = urlparse(redir), urlparse(test_url)
+                        if not _same_site(redir) or r_u.path.rstrip("/") != t_u.path.rstrip("/"):
+                            continue
+                        resp = await client.get(redir)
+                    # Strictly require HTTP 200 OK with verified content — never report 3xx redirects as leaks
+                    if resp.status_code != 200:
                         continue
-                    if resp.status_code == 200:
-                        body = resp.text
-                        if _is_soft404_match(body):
-                            continue
-                        validator = content_validators.get(path)
-                        if validator and not validator(body):
-                            continue
-                        if any(k in body.lower() for k in ("listing directory", "index of /")):
-                            discovered_dirs.append((test_url, body))
+                    body = resp.text
+                    raw_bytes = resp.content[:64]
+                    if _is_soft404_match(body):
+                        continue
+                    validator = content_validators.get(path)
+                    if validator and not validator(body, raw_bytes):
+                        continue
+                    if any(k in body.lower() for k in ("listing directory", "index of /")):
+                        discovered_dirs.append((test_url, body))
 
                     seen_urls.add(test_url)
                     vulns.append(
@@ -257,7 +301,7 @@ class FfufScanner(ToolInterface):
                             cve_id="CWE-548" if path.endswith("/") else "CWE-200",
                             cvss_score=7.5 if severity == "high" else (9.1 if severity == "critical" else 5.3),
                             description=(
-                                f"Direct HTTP probe returned confirmed status {resp.status_code} for non-SPA resource: {test_url}"
+                                f"Direct HTTP probe returned confirmed status {resp.status_code} with matching content signature for non-SPA resource: {test_url}"
                             ),
                             remediation_steps=[
                                 "Disable public directory listing and restrict access to internal configuration, metrics, and backup paths."

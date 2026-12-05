@@ -25,11 +25,13 @@ from orion.ai.attack_graph_generator import AttackGraphGenerator
 from orion.ai.attack_planner import AttackPlanner
 from orion.ai.data_masker import DataMasker
 from orion.ai.deep_hunter import AIDeepHunter
+from orion.ai.finding_verifier import FindingVerifier
 from orion.ai.ghost_analyst import GhostAnalyst
 from orion.ai.recon_analyzer import ReconAnalyzer
 from orion.ai.universal_ai_adapter import UniversalAIAdapter
 from orion.core.input_sanitizer import sanitize_target
 from orion.core.ssrf_guard import async_ssrf_event_hooks
+from orion.core.target_auth import perform_target_login
 from orion.core.schemas import (
     AttackChain,
     AttackPlan,
@@ -77,6 +79,7 @@ class ScanOrchestrator:
         self.graph_gen = AttackGraphGenerator(self.ai_adapter)
         self.analyst = GhostAnalyst(self.ai_adapter)
         self.deep_hunter = AIDeepHunter(self.ai_adapter)
+        self.verifier = FindingVerifier(self.ai_adapter)
 
     async def _publish_progress(
         self,
@@ -149,6 +152,7 @@ class ScanOrchestrator:
         scan_mode: str = "standard",
         duration_minutes: int = 7,
         enable_browser: bool = True,
+        target_auth: Optional[dict[str, str]] = None,
     ) -> ScanResult:
         """
         Master Pipeline Runner. Coordinates Phases 1 through 5.
@@ -171,10 +175,28 @@ class ScanOrchestrator:
             logger.error(f"Target validation failed: {e}")
             raise e
 
-        # Mask sensitive data
+        # Mask sensitive data (including any supplied target credentials)
         masker = DataMasker.create_fresh()
         masker.add_known(target.hostname, "HOST")
         masker.add_known(target.url, "URL")
+
+        supplied_auth_jwt: Optional[str] = None
+        if isinstance(target_auth, dict) and target_auth.get("username") and target_auth.get("password"):
+            await self._publish_progress(
+                redis_client, scan_id, 4, "auth_session",
+                "Establishing deterministic authenticated session on target...",
+                phase="reconnaissance", phase_number=1,
+            )
+            auth_sess = await perform_target_login(
+                target,
+                username=str(target_auth.get("username", "")),
+                password=str(target_auth.get("password", "")),
+                login_path=str(target_auth.get("login_path", "")),
+                masker=masker,
+            )
+            if auth_sess.authenticated and auth_sess.token:
+                supplied_auth_jwt = auth_sess.token
+                tools_used.append("target_auth")
 
         # ──────────────────────────────────────────────────────────
         # Phase 1: Reconnaissance (5% - 17%) [Quick skips this]
@@ -445,7 +467,7 @@ class ScanOrchestrator:
                     tools_used.append(tool_inst.name)
 
             # Stage 4B: SQLi & Auth Bypass FIRST (before heavy template scanners) so JWT & SQLi never starve on 503
-            obtained_auth_jwt = attack_plan.jwt_token
+            obtained_auth_jwt = supplied_auth_jwt or attack_plan.jwt_token
             if scan_type == "full":
                 await self._publish_progress(redis_client, scan_id, 66, "sqlmap", "Testing endpoints, REST APIs, and JSON auth for SQL Injection...")
                 sqlmap = SqlmapScanner()
@@ -570,11 +592,24 @@ class ScanOrchestrator:
                 )
 
         # ──────────────────────────────────────────────────────────
-        # Phase 5: AI Analysis, Attack Graph & Final Assembly (88% - 100%)
+        # Phase 4.9: Active PoC Re-Verification & AI False-Positive Gate (89% - 91%)
         # ──────────────────────────────────────────────────────────
         await self._publish_progress(
-            redis_client, scan_id, 90, "ai_analyst",
-            "Phase 5: Correlating findings, generating Attack Graph, and calculating unified risk score...",
+            redis_client, scan_id, 89, "ai_verifier",
+            f"Phase 4.9: Re-testing {len(all_vulns)} candidate finding(s) to confirm exploitability & drop false positives...",
+            phase="reporting", phase_number=5
+        )
+        all_vulns, dropped_fp = await self.verifier.verify_findings(all_vulns, target, recon=recon_result)
+        if dropped_fp:
+            logger.info("Phase 4.9 FindingVerifier dropped %d unverified/false-positive items for %s", dropped_fp, target.url)
+        tools_used.append("ai_verifier")
+
+        # ──────────────────────────────────────────────────────────
+        # Phase 5: AI Analysis, Attack Graph & Final Assembly (91% - 100%)
+        # ──────────────────────────────────────────────────────────
+        await self._publish_progress(
+            redis_client, scan_id, 92, "ai_analyst",
+            "Phase 5: Correlating verified findings, generating Attack Graph, and calculating unified risk score...",
             phase="reporting", phase_number=5
         )
 

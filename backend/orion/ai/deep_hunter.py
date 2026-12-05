@@ -326,11 +326,12 @@ class AIDeepHunter:
                         probe_resp = await client.get(probe_url)
                         body = probe_resp.text
 
-                        # Check 1: Known DBMS Error Signature
+                        # Check 1: Known DBMS Error Signature (absent from baseline)
                         matched_dbms = None
                         matched_cwe = "CWE-89"
+                        base_body = base_resp.text if base_resp is not None else ""
                         for pattern, db_name, cwe in SQLI_ERROR_PATTERNS:
-                            if re.search(pattern, body, re.IGNORECASE):
+                            if re.search(pattern, body, re.IGNORECASE) and not re.search(pattern, base_body, re.IGNORECASE):
                                 matched_dbms = db_name
                                 matched_cwe = cwe
                                 break
@@ -516,7 +517,13 @@ class AIDeepHunter:
                     ]
                     for hdr_name, hdr_val in bypass_headers:
                         probe_resp = await client.get(test_url, headers={hdr_name: hdr_val})
-                        if probe_resp.status_code == 200:
+                        final_path = urlparse(str(probe_resp.url)).path.lower()
+                        if (
+                            probe_resp.status_code == 200
+                            and probe_resp.text != base_resp.text
+                            and len(probe_resp.text.strip()) > 40
+                            and not any(k in final_path for k in ("login", "signin", "auth"))
+                        ):
                             parsed = urlparse(test_url)
                             vulns.append(
                                 self._build_advanced_finding(
@@ -721,7 +728,8 @@ class AIDeepHunter:
             try:
                 resp = await client.get(test_url)
                 loc = resp.headers.get("location", "")
-                if resp.status_code in [301, 302, 303, 307, 308] and canary in loc:
+                loc_host = (urlparse(urljoin(test_url, loc)).hostname or "").lower() if loc else ""
+                if resp.status_code in [301, 302, 303, 307, 308] and loc_host in ("example.com", "www.example.com"):
                     seen_paths.add(parsed.path)
                     vulns.append(
                         self._build_advanced_finding(
@@ -840,13 +848,22 @@ class AIDeepHunter:
                 pass
 
         # Malformed JSON & XML External Entity (XXE) Input Validation Probes
-        xml_candidates = list(dict.fromkeys([u.split("?")[0] for u in urls if any(k in u.lower() for k in ("/b2b/", "/xml", "/upload", "/orders"))] + [urljoin(target.url.rstrip("/") + "/", "b2b/v2/orders")]))
+        # Only probe discovered XML/B2B paths (never falsely flag generic HTML 404/405 <!doctype html> pages!)
+        xml_candidates = list(dict.fromkeys([u.split("?")[0] for u in urls if any(k in u.lower() for k in ("/b2b/", "/xml", "/upload", "/orders", "/soap"))]))
         xxe_body = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE foo [<!ENTITY xxe "orion_xxe_canary_91">]><order><customer>&xxe;</customer></order>'
+        xml_err_sigs = ("libxml", "xml2js", "saxparseexception", "xmlsyntaxerror", "unterminated entity", "org.xml.sax", "xmlparseentity")
         for x_url in xml_candidates[:4]:
             try:
                 xr = await client.post(x_url, content=xxe_body, headers={"Content-Type": "application/xml"})
+                if xr.status_code in (404, 405, 429, 503):
+                    continue
                 low_x = xr.text.lower()
-                if "orion_xxe_canary_91" in low_x or any(k in low_x for k in ("libxml", "xml2js", "doctype", "saxparse")):
+                is_html_err = "<!doctype html" in low_x[:300] or "<html" in low_x[:300]
+                if is_html_err:
+                    continue
+                entity_expanded = ("orion_xxe_canary_91" in low_x) and ("<!entity xxe" not in low_x)
+                parser_leak = any(k in low_x for k in xml_err_sigs)
+                if entity_expanded or parser_leak:
                     vulns.append(
                         self._build_advanced_finding(
                             title=f"[AI-Hunter] XML External Entity (XXE) / Unsafe XML Parser on '{urlparse(x_url).path}'",
@@ -1073,6 +1090,8 @@ class AIDeepHunter:
                 if resp.status_code == 200 and len(resp.text) > 15:
                     body = resp.text
                     is_html = "<html" in body.lower() or "<!doctype html" in body.lower()
+                    if is_html and path in ("/.git/HEAD", "/.env", "/actuator/health", "/actuator/env"):
+                        continue
                     if soft404_len >= 0 and (
                         body[:300].strip() == soft404_sample
                         or (abs(len(body) - soft404_len) < 80 and is_html and soft404_is_html)
