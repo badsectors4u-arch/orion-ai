@@ -226,7 +226,7 @@ class NucleiScanner(ToolInterface):
         async with httpx.AsyncClient(
             verify=False,
             timeout=5.0,
-            follow_redirects=True,
+            follow_redirects=False,
             event_hooks=async_ssrf_event_hooks(allow_private=allow_private_for_target(target)),
         ) as client:
             soft404_sample = ""
@@ -246,6 +246,10 @@ class NucleiScanner(ToolInterface):
                     if resp.status_code != 200:
                         continue
                     body = resp.text
+                    if path in ("/.env", "/.git/config", "/actuator/health", "/web.config") and (
+                        "<html" in body[:500].lower() or "<!doctype html" in body[:500].lower()
+                    ):
+                        continue
                     if soft404_len >= 0 and (body[:250].strip() == soft404_sample or abs(len(body) - soft404_len) < 60):
                         continue
                     if re.search(signature, body, re.IGNORECASE):

@@ -1,7 +1,7 @@
 import re
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from orion.models import User
 from orion.permissions import permissions_for
@@ -177,12 +177,56 @@ class ScopeCheckRequest(BaseModel):
     value: str = Field(max_length=300)
 
 
+_PROMPT_INJECTION_RE = re.compile(
+    r"(?:ignore\s+(?:all\s+|previous\s+)*instructions|system\s*prompt|you\s+are\s+now|assistant\s*:|<\|.*?\|>|\[INST\]|###\s*(?:system|instruction)|<script|javascript:)",
+    re.I,
+)
+_LOGIN_PATH_RE = re.compile(r"^/[A-Za-z0-9/_\-.?&=%]{0,118}$")
+
+
 class ScanCreate(BaseModel):
     kind: str = Field(max_length=10)
     value: str = Field(max_length=300)
     name: str = Field(default="", max_length=80)
     mode: str = Field(default="standard", max_length=20)
     duration_minutes: Optional[int] = Field(default=None, ge=7, le=30)
+    requires_auth: bool = False
+    auth_username: Optional[str] = Field(default="", max_length=128)
+    auth_password: Optional[str] = Field(default="", max_length=128)
+    auth_login_path: Optional[str] = Field(default="", max_length=120)
+
+    @field_validator("auth_username", "auth_password", "auth_login_path")
+    @classmethod
+    def check_no_control_chars(cls, v: Optional[str]) -> str:
+        s = v or ""
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
+            raise ValueError("Control characters and newlines are not permitted in authentication fields.")
+        return s
+
+    @field_validator("auth_username", "auth_password")
+    @classmethod
+    def check_safe_auth_values(cls, v: Optional[str], info) -> str:
+        raw = v or ""
+        s = raw.strip() if info.field_name == "auth_username" else raw
+        if s and _PROMPT_INJECTION_RE.search(s):
+            raise ValueError("Authentication fields contain disallowed script or instruction patterns.")
+        return s
+
+    @field_validator("auth_login_path")
+    @classmethod
+    def check_safe_login_path(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            return ""
+        if "://" in s or s.startswith("//") or "@" in s or _PROMPT_INJECTION_RE.search(s) or not _LOGIN_PATH_RE.match(s):
+            raise ValueError("Login path must be a relative target path starting with '/' (e.g. /login).")
+        return s
+
+    @model_validator(mode="after")
+    def check_auth_completeness(self):
+        if self.requires_auth and (not (self.auth_username or "").strip() or not self.auth_password):
+            raise ValueError("Both username and password are required when authenticated scanning is enabled.")
+        return self
 
 
 class FindingUpdate(BaseModel):

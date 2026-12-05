@@ -66,13 +66,82 @@ export function Navigator({ root, initial = [], onClose }) {
   );
 }
 
+/* ---------- Reusable Inline-Confirmed Delete Scan Button ---------- */
+export function DeleteScanButton({
+  scanId,
+  label = "Delete",
+  compact = false,
+  disabled = false,
+  onDeleted,
+  onError,
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function confirmDelete(e) {
+    e && e.stopPropagation();
+    setDeleting(true);
+    onError?.("");
+    try {
+      await api.del(`/scans/${scanId}`);
+      setConfirming(false);
+      onDeleted?.(scanId);
+    } catch (err) {
+      onError?.(errMsg(err));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <span className="row" style={{ gap: 6, flexWrap: "nowrap" }} onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className={`btn danger${compact ? " small" : ""}`}
+          disabled={deleting}
+          onClick={confirmDelete}
+          aria-label={`Confirm delete scan ${scanId}`}
+        >
+          {deleting ? <Spinner inline /> : <Icon name="trash" size={compact ? 13 : 14} />}
+          {deleting ? "Deleting..." : "Confirm Delete"}
+        </button>
+        <button
+          type="button"
+          className={`btn ghost${compact ? " small" : ""}`}
+          disabled={deleting}
+          onClick={(e) => { e.stopPropagation(); setConfirming(false); }}
+        >
+          Cancel
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={`btn danger ghost${compact ? " small" : ""}`}
+      disabled={disabled}
+      title={disabled ? "Cancel or wait for the scan to finish before deleting" : "Delete scan and its reports"}
+      aria-label={`Delete scan ${scanId}`}
+      onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
+    >
+      <Icon name="trash" size={compact ? 13 : 15} />
+      {label ? <span>{label}</span> : null}
+    </button>
+  );
+}
+
 /* ---------- Scans List ---------- */
 export function ScansList({ filter = {}, onOpen, limit }) {
-  const { tick } = useApp();
+  const { tick, can, refresh } = useApp();
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState("");
   const [total, setTotal] = useState(0);
+  const [activeCount, setActiveCount] = useState(0);
+  const [maxConcurrent, setMaxConcurrent] = useState(3);
   const [status, setStatus] = useState(filter.status || "");
 
   const load = useCallback(() => {
@@ -80,7 +149,13 @@ export function ScansList({ filter = {}, onOpen, limit }) {
     if (status) p.set("status", status);
     if (q.trim()) p.set("q", q.trim());
     api.get("/scans?" + p.toString())
-      .then((d) => { setRows(d.items); setTotal(d.total); setErr(""); })
+      .then((d) => {
+        setRows(d.items);
+        setTotal(d.total);
+        if (typeof d.active_count === "number") setActiveCount(d.active_count);
+        if (typeof d.max_concurrent_scans === "number") setMaxConcurrent(d.max_concurrent_scans);
+        setErr("");
+      })
       .catch((e) => setErr(errMsg(e)));
   }, [status, q]);
 
@@ -114,6 +189,11 @@ export function ScansList({ filter = {}, onOpen, limit }) {
         )}
         <button type="button" className="btn" onClick={load}><Icon name="refresh" size={15} /> Refresh</button>
         <span className="muted tabular">{total} scans</span>
+        {maxConcurrent > 0 && (
+          <span className={"pill " + (activeCount >= maxConcurrent ? "critical" : "info")} title="Concurrent active scan slots">
+            Active: {activeCount}/{maxConcurrent}
+          </span>
+        )}
       </div>
       <ErrorBox error={err} />
       {!list ? <Spinner /> : list.length === 0 ? (
@@ -130,10 +210,13 @@ export function ScansList({ filter = {}, onOpen, limit }) {
                 <th>Findings</th>
                 <th>Risk Score</th>
                 <th>Started</th>
+                {can("scans:run") && <th style={{ textAlign: "right" }}>Actions</th>}
               </tr>
             </thead>
             <tbody>
-              {list.map((s) => (
+              {list.map((s) => {
+                const isActive = ["queued", "running"].includes(s.status);
+                return (
                 <tr key={s.id} className="click" onClick={() => onOpen(s.id)}>
                   <td>
                     <b>{s.name || s.target}</b>
@@ -154,8 +237,25 @@ export function ScansList({ filter = {}, onOpen, limit }) {
                     ) : "-"}
                   </td>
                   <td className="muted tabular">{s.started_at ? ago(s.started_at) : "-"}</td>
+                  {can("scans:run") && (
+                    <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                      <DeleteScanButton
+                        scanId={s.id}
+                        compact
+                        label="Delete"
+                        disabled={isActive}
+                        onError={setErr}
+                        onDeleted={(deletedId) => {
+                          setRows((prev) => (prev ? prev.filter((x) => x.id !== deletedId) : prev));
+                          setTotal((t) => Math.max(0, t - 1));
+                          refresh();
+                        }}
+                      />
+                    </td>
+                  )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -180,7 +280,7 @@ const ENGINE_PHASE_MAP = [
 ];
 
 /* ---------- Scan Detail (Multi-Tab Core View) ---------- */
-export function ScanDetail({ id, onOpenFinding }) {
+export function ScanDetail({ id, onOpenFinding, onDeleted }) {
   const { user, can, refresh } = useApp();
   const [scan, setScan] = useState(null);
   const [findings, setFindings] = useState(null);
@@ -353,6 +453,17 @@ export function ScanDetail({ id, onOpenFinding }) {
               <Icon name="download" size={15} /> CSV
             </button>
           </>
+        )}
+        {!inFlight && can("scans:run") && (
+          <DeleteScanButton
+            scanId={id}
+            label="Delete Scan & Report"
+            onError={setErr}
+            onDeleted={(deletedId) => {
+              refresh();
+              onDeleted?.(deletedId);
+            }}
+          />
         )}
       </div>
 

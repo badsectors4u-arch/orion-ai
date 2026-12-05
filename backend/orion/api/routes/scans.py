@@ -1,15 +1,16 @@
 from datetime import timedelta
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from orion import ai_advisor, auditing, gate, scope
+from orion import ai_advisor, auditing, crypto, gate, scope
 from orion import plan as planmod
 from orion.api.deps import client_ip, require_permission
 from orion.api.schemas import ScanCreate
 from orion.db import get_db
-from orion.models import Finding, FindingSighting, Scan, SubscriptionPlan, User, utcnow
+from orion.models import Asset, Finding, FindingSighting, Scan, SubscriptionPlan, User, Vulnerability, utcnow
 from orion.permissions import has_permission
 from orion.jobs import enqueue_scan
 
@@ -17,6 +18,7 @@ router = APIRouter(prefix="/api/scans", tags=["scans"])
 ACTIVE = ("queued", "running")
 TERMINAL = ("success", "failed", "cancelled")
 STALE_AFTER = timedelta(minutes=45)
+MAX_CONCURRENT_SCANS = 3
 
 
 def reap_stale(db: Session, org_id: str) -> None:
@@ -41,6 +43,17 @@ def _aware_dt(dt):
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=utcnow().tzinfo)
 
 
+def _sanitize_plan_for_client(plan: dict) -> dict:
+    if not isinstance(plan, dict):
+        return {}
+    clean = dict(plan)
+    opts = clean.get("options")
+    if isinstance(opts, dict):
+        safe_opts = {k: v for k, v in opts.items() if k != "target_auth_enc"}
+        clean["options"] = safe_opts
+    return clean
+
+
 def scan_dict(s: Scan, names: dict) -> dict:
     opts = ((s.plan or {}).get("options") or {}) if isinstance(s.plan, dict) else {}
     scan_mode = opts.get("mode", "standard")
@@ -48,6 +61,7 @@ def scan_dict(s: Scan, names: dict) -> dict:
     default_est = planmod.estimate_duration_seconds(s.kind, 1, opts.get("top_ports", 200), scan_mode, dur_mins)
     est_seconds = int(opts.get("estimated_seconds") or default_est)
     credits_cost = int(getattr(s, "credits_used", 0) or opts.get("credits_cost") or planmod.calculate_scan_credits(s.kind, scan_mode, dur_mins))
+    safe_plan = _sanitize_plan_for_client(s.plan)
 
     now = utcnow()
     started = _aware_dt(s.started_at)
@@ -69,7 +83,8 @@ def scan_dict(s: Scan, names: dict) -> dict:
     return {
         "id": s.id, "kind": s.kind, "mode": scan_mode, "target": s.target, "name": s.name, "status": s.status,
         "duration_minutes": dur_mins, "credits_cost": credits_cost,
-        "progress": s.progress, "current_step": s.current_step, "plan": s.plan,
+        "progress": s.progress, "current_step": s.current_step, "plan": safe_plan,
+        "requires_auth": bool(opts.get("requires_auth") or opts.get("target_auth_enc")),
         "created_by": names.get(s.created_by, ""), "approved_by": names.get(s.approved_by or "", ""),
         "created_at": s.created_at, "started_at": s.started_at, "finished_at": s.finished_at,
         "estimated_seconds": est_seconds, "elapsed_seconds": elapsed_seconds, "eta_seconds": eta_seconds,
@@ -129,6 +144,20 @@ def _enforce_credit_balance(db: Session, user: User, credits_cost: int) -> None:
         )
 
 
+def _enforce_concurrent_scan_limit(db: Session, org_id: str, exclude_id: str = "") -> int:
+    reap_stale(db, org_id)
+    q = select(func.count()).select_from(Scan).where(Scan.org_id == org_id, Scan.status.in_(ACTIVE))
+    if exclude_id:
+        q = q.where(Scan.id != exclude_id)
+    active_count = db.scalar(q) or 0
+    if active_count >= MAX_CONCURRENT_SCANS:
+        raise HTTPException(
+            429,
+            f"Concurrent scan limit reached: maximum {MAX_CONCURRENT_SCANS} active scans allowed at the same time. Please wait for one to finish or cancel an active scan.",
+        )
+    return active_count
+
+
 @router.post("", status_code=201)
 def create_scan(payload: ScanCreate, request: Request,
                 user: User = Depends(require_permission("scans:run")), db: Session = Depends(get_db)):
@@ -145,6 +174,8 @@ def create_scan(payload: ScanCreate, request: Request,
     is_super = (user.username == "adminbadsectors4u")
     if not is_super and settings.get("maintenance_mode", False):
         raise HTTPException(503, "Platform maintenance mode is active. New scans are temporarily paused.")
+
+    _enforce_concurrent_scan_limit(db, user.org_id)
 
     mode = "advanced" if (payload.kind == "web" and (payload.mode or "").lower() == "advanced") else "standard"
     min_m = int(settings.get("min_advanced_minutes", 7))
@@ -173,7 +204,17 @@ def create_scan(payload: ScanCreate, request: Request,
         "enable_playwright": bool(settings.get("enable_playwright_dom_xss", True)),
         "enable_ai_deep_hunter": bool(settings.get("enable_ai_deep_hunter", True)),
         "rate_limit_rps": int(settings.get("global_rate_limit_rps", 25)),
+        "requires_auth": bool(payload.requires_auth and payload.kind == "web"),
     }
+    if payload.requires_auth and payload.kind == "web":
+        auth_bundle = json.dumps({
+            "username": (payload.auth_username or "").strip(),
+            "password": payload.auth_password or "",
+            "login_path": (payload.auth_login_path or "").strip(),
+        })
+        extra_opts["target_auth_enc"] = crypto.encrypt(auth_bundle)
+        if extra_opts and (payload.auth_login_path or "").strip():
+            extra_opts["auth_login_path"] = (payload.auth_login_path or "").strip()
     the_plan = planmod.build_plan(
         payload.kind, num, parsed.scope_class, advice,
         mode=mode, duration_minutes=duration_minutes, pricing=settings, extra_options=extra_opts,
@@ -184,7 +225,7 @@ def create_scan(payload: ScanCreate, request: Request,
     db.add(scan)
     db.flush()
     auditing.record(db, "scan.created", org_id=user.org_id, user_id=user.id, ip=client_ip(request),
-                    detail=f"{scan.kind}:{scan.target} plan from {the_plan['source']}")
+                    detail=f"{scan.kind}:{scan.target} plan from {the_plan['source']}" + (" [auth]" if extra_opts["requires_auth"] else ""))
     db.commit()
     return scan_dict(scan, usernames(db, user.org_id))
 
@@ -201,6 +242,7 @@ def approve_scan(scan_id: str, request: Request,
     decision = gate.authorize_scan(db, user.org_id, scan.kind, scan.target)   # authorization may have changed since
     if not decision.allowed:
         raise _not_authorized(decision)
+    _enforce_concurrent_scan_limit(db, user.org_id, exclude_id=scan.id)
     if _active_duplicate(db, user.org_id, scan.target, scan.id):
         raise HTTPException(409, "A scan of this target is already queued or running.")
     scan_cost = int(getattr(scan, "credits_used", 0) or ((scan.plan or {}).get("options") or {}).get("credits_cost") or 10)
@@ -249,14 +291,70 @@ def list_scans(status: str = "", q: str = "", kind: str = "", limit: int = Query
         query = query.where(or_(Scan.target.ilike(like), Scan.name.ilike(like)))
     rows = db.scalars(query.order_by(Scan.created_at.desc()).limit(limit)).all()
     total = db.scalar(select(func.count()).select_from(Scan).where(Scan.org_id == user.org_id)) or 0
+    active_count = db.scalar(
+        select(func.count()).select_from(Scan).where(Scan.org_id == user.org_id, Scan.status.in_(ACTIVE))
+    ) or 0
     names = usernames(db, user.org_id)
-    return {"total": total, "items": [scan_dict(s, names) for s in rows]}
+    return {
+        "total": total,
+        "active_count": active_count,
+        "max_concurrent_scans": MAX_CONCURRENT_SCANS,
+        "items": [scan_dict(s, names) for s in rows],
+    }
 
 
 @router.get("/{scan_id}")
 def get_one(scan_id: str, user: User = Depends(require_permission("scans:read")), db: Session = Depends(get_db)):
     reap_stale(db, user.org_id)
     return scan_dict(get_scan(db, scan_id, user.org_id), usernames(db, user.org_id))
+
+
+@router.delete("/{scan_id}")
+def delete_scan(scan_id: str, request: Request,
+                user: User = Depends(require_permission("scans:run")), db: Session = Depends(get_db)):
+    """Deletes a scan and its generated reports, cleaning up sightings and orphan findings."""
+    scan = get_scan(db, scan_id, user.org_id)
+    if scan.created_by != user.id and not has_permission(user.role, "users:manage"):
+        raise HTTPException(403, "Only the scan creator or an Admin can delete this scan.")
+    if scan.status in ACTIVE:
+        raise HTTPException(409, "Cancel the active scan before deleting it.")
+
+    # Collect findings linked to this scan before removing sightings
+    finding_ids = db.scalars(
+        select(FindingSighting.finding_id).where(FindingSighting.scan_id == scan.id)
+    ).all()
+
+    db.execute(delete(FindingSighting).where(FindingSighting.scan_id == scan.id))
+    db.execute(delete(Vulnerability).where(Vulnerability.scan_id == scan.id))
+
+    for a in db.scalars(select(Asset).where(Asset.org_id == user.org_id, Asset.last_scan_id == scan.id)).all():
+        a.last_scan_id = None
+
+    removed_findings = 0
+    for fid in set(finding_ids):
+        latest_other = db.scalar(
+            select(FindingSighting.scan_id)
+            .where(FindingSighting.finding_id == fid)
+            .limit(1)
+        )
+        if latest_other is None:
+            f_row = db.get(Finding, fid)
+            if f_row is not None:
+                db.delete(f_row)
+                removed_findings += 1
+        else:
+            f_row = db.get(Finding, fid)
+            if f_row is not None and f_row.last_scan_id == scan.id:
+                f_row.last_scan_id = latest_other
+
+    scan_summary = f"{scan.kind}:{scan.target}"
+    db.delete(scan)
+    auditing.record(
+        db, "scan.deleted", org_id=user.org_id, user_id=user.id, ip=client_ip(request),
+        detail=f"{scan_summary} (removed_findings={removed_findings})",
+    )
+    db.commit()
+    return {"ok": True, "deleted_scan_id": scan_id, "removed_findings": removed_findings}
 
 
 @router.get("/{scan_id}/findings")

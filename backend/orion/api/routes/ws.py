@@ -28,6 +28,8 @@ def _authorized(token, scan_id: str) -> bool:
 def _snapshot(scan_id: str) -> dict:
     with SessionLocal() as db:
         s = db.get(Scan, scan_id)
+        if s is None:
+            return {"status": "cancelled", "progress": 0, "current_step": "Deleted", "error": "Scan deleted."}
         return {"status": s.status, "progress": s.progress, "current_step": s.current_step, "error": s.error}
 
 

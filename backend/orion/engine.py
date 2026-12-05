@@ -147,6 +147,16 @@ def _run_web(r: Runner, steps: list, scope_class: str, ctx: dict) -> None:
             deep_hunter_dur = 0
         exec_timeout = max(900, dur_mins * 60 + 300)
 
+        target_auth_data = None
+        enc_auth = plan_opts.get("target_auth_enc")
+        if enc_auth:
+            try:
+                import json as _json
+                from orion import crypto as _crypto
+                target_auth_data = _json.loads(_crypto.decrypt(enc_auth))
+            except Exception:
+                target_auth_data = None
+
         async def _run_async():
             orch = ScanOrchestrator()
             return await orch.run_full_scan(
@@ -160,6 +170,7 @@ def _run_web(r: Runner, steps: list, scope_class: str, ctx: dict) -> None:
                 scan_mode=scan_mode,
                 duration_minutes=dur_mins,
                 enable_browser=bool(plan_opts.get("enable_playwright", True)),
+                target_auth=target_auth_data,
             )
 
         try:

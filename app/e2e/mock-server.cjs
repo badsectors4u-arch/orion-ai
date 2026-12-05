@@ -462,7 +462,10 @@ const server = http.createServer((req, res) => {
         persistent_vulnerabilities: [{ id: "f1", title: "Exposed File/Directory: /.env", severity: "critical" }],
       });
     }
-    if (m === "GET" && a === "/scans") return send(res, 200, { total: scans.length, items: scans });
+    if (m === "GET" && a === "/scans") {
+      const activeCount = scans.filter((s) => s.status === "running" || s.status === "queued").length;
+      return send(res, 200, { total: scans.length, active_count: activeCount, max_concurrent_scans: 3, items: scans });
+    }
     if (m === "GET" && /^\/scans\/[^/]+\/findings$/.test(a)) return send(res, 200, findings);
     if (m === "GET" && /^\/scans\/[^/]+$/.test(a)) {
       const s = scans.find((x) => x.id === a.split("/")[2]);
@@ -476,6 +479,15 @@ const server = http.createServer((req, res) => {
         : { allowed: false, reason: "This target is not registered. Add it under Targets and confirm authorization.", target_id: null, normalized: j.value + (j.kind === "network" && !String(j.value).includes("/") ? "/32" : ""), scope_class: "private" });
     }
     if (m === "POST" && a === "/scans") {
+      const activeNow = scans.filter((s) => s.status === "running" || s.status === "queued").length;
+      if (activeNow >= 3) {
+        return send(res, 429, { detail: "Maximum 3 concurrent scans can run at once (3/3 active)." });
+      }
+      if (j.kind === "web" && j.requires_auth) {
+        if (!String(j.auth_username || "").trim() || !j.auth_password) {
+          return send(res, 422, { detail: "Target authentication requires both username/email and password." });
+        }
+      }
       const mode = j.mode === "advanced" ? "advanced" : "standard";
       const mins = (j.kind === "web" && mode === "advanced") ? Math.max(7, Math.min(30, Number(j.duration_minutes || 7))) : null;
       const creditsCost = j.kind === "network" ? platformSettings.network_scan_credits : mode === "advanced" ? (platformSettings.advanced_base_credits + mins * platformSettings.advanced_credits_per_min) : platformSettings.standard_scan_credits;
@@ -493,7 +505,14 @@ const server = http.createServer((req, res) => {
         current_step: "",
         plan: {
           ...planTemplate(j.kind),
-          options: { top_ports: 200, mode, duration_minutes: mins, credits_cost: creditsCost, estimated_seconds: estSecs },
+          options: {
+            top_ports: 200,
+            mode,
+            duration_minutes: mins,
+            credits_cost: creditsCost,
+            estimated_seconds: estSecs,
+            ...(j.kind === "web" && j.requires_auth ? { requires_auth: true } : {}),
+          },
         },
         created_by: activeUser.username,
         approved_by: "",
@@ -523,6 +542,16 @@ const server = http.createServer((req, res) => {
       const s = scans.find((x) => x.id === a.split("/")[2]);
       s.status = "cancelled";
       return send(res, 200, s);
+    }
+    if (m === "DELETE" && /^\/scans\/[^/]+$/.test(a)) {
+      const sid = a.split("/")[2];
+      const s = scans.find((x) => x.id === sid);
+      if (!s) return send(res, 404, { detail: "Scan not found." });
+      if (s.status === "running" || s.status === "queued") {
+        return send(res, 409, { detail: "Cancel the active scan before deleting it." });
+      }
+      scans = scans.filter((x) => x.id !== sid);
+      return send(res, 200, { deleted: true, scan_id: sid, report_deleted: true });
     }
 
     if (m === "POST" && a === "/targets") {

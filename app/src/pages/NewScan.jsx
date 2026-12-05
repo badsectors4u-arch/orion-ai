@@ -62,6 +62,12 @@ export default function NewScan({ onClose, onStarted }) {
   const [value, setValue] = useState("");
   const [name, setName] = useState("");
   const [decision, setDecision] = useState(null);
+  const [requiresAuth, setRequiresAuth] = useState(false);
+  const [authUsername, setAuthUsername] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authLoginPath, setAuthLoginPath] = useState("");
+  const [activeScanCount, setActiveScanCount] = useState(0);
+  const [maxConcurrentScans, setMaxConcurrentScans] = useState(3);
   const [scan, setScan] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [note, setNote] = useState("");
@@ -72,6 +78,12 @@ export default function NewScan({ onClose, onStarted }) {
 
   useEffect(() => {
     api.get("/platform/my-subscription").then(setSub).catch(() => {});
+    api.get("/scans?limit=1")
+      .then((d) => {
+        if (d && typeof d.active_count === "number") setActiveScanCount(d.active_count);
+        if (d && typeof d.max_concurrent_scans === "number") setMaxConcurrentScans(d.max_concurrent_scans);
+      })
+      .catch(() => {});
   }, []);
 
   const pricing = sub?.pricing || {};
@@ -87,14 +99,39 @@ export default function NewScan({ onClose, onStarted }) {
   const isUnlimited = !!sub?.is_super_admin || (sub?.credits_limit ?? 0) >= 999999;
   const remainingCredits = sub?.credits_remaining ?? null;
   const insufficientCredits = !isUnlimited && remainingCredits !== null && estimatedCost > remainingCredits;
+  const atScanLimit = maxConcurrentScans > 0 && activeScanCount >= maxConcurrentScans;
   const aggr = aggressionProfile(clampedMins);
 
   const back = stage === "input" ? () => setStage("type") : stage === "authorize" ? () => setStage("input") : stage === "review" ? () => setStage("input") : undefined;
+
+  function validateTargetAuthInput() {
+    if (kind !== "web" || !requiresAuth) return "";
+    const u = authUsername.trim();
+    if (!u) return "Enter the target login username or email.";
+    if (!authPassword) return "Enter the target login password.";
+    const p = authLoginPath.trim();
+    if (p && (!p.startsWith("/") || p.startsWith("//") || /^https?:\/\//i.test(p) || /[\s<>"'`\\]/.test(p))) {
+      return "Login path must be a relative path on the target such as /login or /api/auth/login.";
+    }
+    const unsafeRe = /([\r\n\x00]|<\s*script|javascript:|ignore\s+(?:all\s+|previous\s+)*instructions|system\s*prompt|you\s+are\s+now|assistant\s*:|<\|.*?\|>|\[INST\]|###\s*(?:system|instruction)|jailbreak)/i;
+    if (unsafeRe.test(u) || unsafeRe.test(authPassword) || (p && unsafeRe.test(p))) {
+      return "Authentication fields contain disallowed control or instruction characters.";
+    }
+    return "";
+  }
 
   async function createScan() {
     const payload = { kind, value, name, mode };
     if (kind === "web" && mode === "advanced") {
       payload.duration_minutes = clampedMins;
+    }
+    if (kind === "web" && requiresAuth) {
+      payload.requires_auth = true;
+      payload.auth_username = authUsername.trim();
+      payload.auth_password = authPassword;
+      if (authLoginPath.trim()) {
+        payload.auth_login_path = authLoginPath.trim();
+      }
     }
     const s = await api.post("/scans", payload);
     setScan(s);
@@ -104,6 +141,15 @@ export default function NewScan({ onClose, onStarted }) {
   async function check(e) {
     e && e.preventDefault();
     setErr("");
+    if (atScanLimit) {
+      setErr(`Concurrent scan limit reached (${activeScanCount}/${maxConcurrentScans} active). Wait for an active scan to finish before launching another.`);
+      return;
+    }
+    const authErr = validateTargetAuthInput();
+    if (authErr) {
+      setErr(authErr);
+      return;
+    }
     setBusy(true);
     try {
       const d = await api.post("/targets/check-scope", { kind, value });
@@ -292,13 +338,94 @@ export default function NewScan({ onClose, onStarted }) {
             </div>
           </div>
 
+          {kind === "web" && (
+            <div className="panel subtle" style={{ padding: 14, marginBottom: 14 }}>
+              <div className="spread" style={{ marginBottom: 8 }}>
+                <span className="row" style={{ gap: 6, fontSize: 13, fontWeight: 600 }}>
+                  <Icon name="lock" size={14} style={{ color: "var(--accent2)" }} />
+                  Does this site require authentication?
+                </span>
+                <div className="chips">
+                  <button
+                    type="button"
+                    className={"chip" + (!requiresAuth ? " active" : "")}
+                    onClick={() => setRequiresAuth(false)}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    className={"chip" + (requiresAuth ? " active" : "")}
+                    onClick={() => setRequiresAuth(true)}
+                  >
+                    Yes · Login Required
+                  </button>
+                </div>
+              </div>
+              {requiresAuth ? (
+                <div className="stack-sm" style={{ marginTop: 10 }}>
+                  <Field label="Target Username or Email">
+                    <input
+                      className="input"
+                      value={authUsername}
+                      onChange={(e) => setAuthUsername(e.target.value)}
+                      maxLength={128}
+                      autoComplete="off"
+                      placeholder="user@target.com"
+                    />
+                  </Field>
+                  <Field label="Target Password">
+                    <input
+                      type="password"
+                      className="input"
+                      value={authPassword}
+                      onChange={(e) => setAuthPassword(e.target.value)}
+                      maxLength={256}
+                      autoComplete="new-password"
+                      placeholder="Enter target account password"
+                    />
+                  </Field>
+                  <Field label="Login Path (optional)" hint="Relative path on the same target origin, e.g. /login or /api/auth/login">
+                    <input
+                      className="input mono"
+                      value={authLoginPath}
+                      onChange={(e) => setAuthLoginPath(e.target.value)}
+                      maxLength={128}
+                      placeholder="/login"
+                    />
+                  </Field>
+                  <div className="muted" style={{ fontSize: 11.5, lineHeight: "16px" }}>
+                    Credentials are Fernet-encrypted at rest, redacted from telemetry and reports, and processed solely by the deterministic HTTP login client — never exposed to LLM prompts or code execution.
+                  </div>
+                </div>
+              ) : (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  Orion will audit publicly reachable routes and exposed attack surfaces.
+                </div>
+              )}
+            </div>
+          )}
+
+          {maxConcurrentScans > 0 && (
+            <div className="spread muted" style={{ fontSize: 12, marginBottom: 8 }}>
+              <span>Concurrent active scans</span>
+              <span className="mono">{activeScanCount} / {maxConcurrentScans} slots used</span>
+            </div>
+          )}
+
+          {atScanLimit && (
+            <div className="err" role="alert">
+              Maximum concurrent scan limit reached ({activeScanCount}/{maxConcurrentScans} active). Wait for an active scan to finish before starting a new one.
+            </div>
+          )}
+
           {insufficientCredits && (
             <div className="err" role="alert">
               Not enough scan credits ({remainingCredits} available, {estimatedCost} required). Reduce audit duration or request an upgrade.
             </div>
           )}
 
-          <button type="submit" className="btn primary block" disabled={busy || insufficientCredits}>
+          <button type="submit" className="btn primary block" disabled={busy || insufficientCredits || atScanLimit}>
             {busy && <Spinner inline />}
             {busy ? "Checking scope..." : "Check target and prepare plan"}
           </button>
@@ -340,6 +467,11 @@ export default function NewScan({ onClose, onStarted }) {
             Execution plan for <b className="mono">{scan.target}</b>. Nothing runs until approved.
           </p>
           <Plan scan={scan} />
+          {scan.plan?.options?.requires_auth && (
+            <div className="note" style={{ marginBottom: 12 }}>
+              <Icon name="lock" size={13} /> Authenticated target login configured (credentials encrypted and redacted from AI prompts and reports).
+            </div>
+          )}
           <div className="note" style={{ marginBottom: 12 }}>
             Estimated duration: <b className="mono">{fmtDuration(scan.estimated_seconds)}</b> · Credit charge: <b className="mono">{scan.credits_cost ?? estimatedCost} Credits</b>
             {scan.mode === "advanced" ? " (Aggressive Advanced Deep Audit)" : ""}.

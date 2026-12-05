@@ -41,27 +41,27 @@ class HeadersAnalyzer(ToolInterface):
 
     CHECKS = {
         "strict-transport-security": (
-            "medium", 
+            "low",
             "Missing HTTP Strict Transport Security (HSTS).",
             ["Add 'Strict-Transport-Security: max-age=31536000; includeSubDomains' to all HTTPS responses."]
         ),
         "content-security-policy": (
-            "high", 
+            "medium",
             "Missing Content-Security-Policy (CSP).",
             ["Implement a strict Content-Security-Policy to mitigate XSS and data injection attacks."]
         ),
         "x-frame-options": (
-            "medium", 
+            "low",
             "Missing X-Frame-Options (Clickjacking protection).",
             ["Set 'X-Frame-Options: DENY' or 'SAMEORIGIN'."]
         ),
         "x-content-type-options": (
-            "low", 
+            "low",
             "Missing X-Content-Type-Options.",
             ["Set 'X-Content-Type-Options: nosniff' to prevent MIME-sniffing attacks."]
         ),
         "referrer-policy": (
-            "low", 
+            "low",
             "Missing Referrer-Policy.",
             ["Set 'Referrer-Policy: strict-origin-when-cross-origin'."]
         ),
@@ -117,12 +117,30 @@ class HeadersAnalyzer(ToolInterface):
 
             # Analyze headers of the FINAL safe response
             headers_lower = {k.lower(): v for k, v in resp.headers.items()}
+            csp_val = headers_lower.get("content-security-policy", "")
+            has_report_only_csp = "content-security-policy-report-only" in headers_lower
+            final_scheme = urlparse(current_url).scheme
+
             for header, (severity, desc, rem) in self.CHECKS.items():
+                if header == "strict-transport-security" and final_scheme != "https":
+                    continue
+                if header == "x-frame-options" and "frame-ancestors" in csp_val.lower():
+                    continue
+                if header == "content-security-policy" and header not in headers_lower and has_report_only_csp:
+                    vulns.append(self.make_vuln(
+                        title="Content-Security-Policy Deployed in Report-Only Mode",
+                        severity="info",
+                        service=final_scheme or target.scheme,
+                        port=target.effective_port,
+                        description="Target sends Content-Security-Policy-Report-Only without an enforced Content-Security-Policy header.",
+                        remediation_steps=["Promote the validated Content-Security-Policy-Report-Only policy to enforcing Content-Security-Policy."]
+                    ))
+                    continue
                 if header not in headers_lower:
                     vulns.append(self.make_vuln(
                         title=f"Missing Security Header: {header}",
                         severity=severity,
-                        service=target.scheme,
+                        service=final_scheme or target.scheme,
                         port=target.effective_port,
                         description=desc,
                         remediation_steps=rem
