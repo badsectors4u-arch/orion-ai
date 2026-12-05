@@ -5,19 +5,19 @@ approved plan, scan, and get evidence-based findings, a network map and reports.
 roles are Admin / Security Analyst / Viewer-Auditor, and nothing is scanned without a recorded authorization.
 
 ```
-app/        Web UI (React + Vite) + browser tests        backend/    FastAPI + Celery scan engine
-desktop/    Electron desktop client                      tests/      Backend tests (pytest)
-docs/       INSTALL, TESTING, ROLES, AUTH, TARGETS       scripts/    gen_env, update.ps1
-docker-compose.yml (+ docker-compose.linux.yml)          nginx.conf, .env.example
+code/                 Application source code (app/, backend/, desktop/, orion-website/, scripts/, tests/, docker-compose.yml)
+report/               Project report (Project_Report.pdf), presentation study guide, infographic, and docs/
+tests-and-evidence/   QA evidence (QA_Evidence/), QA test suites & Postman collections (qa-tests/), and report screenshots
 ```
 
 ## Quick start
 ```bash
+cd code
 ./scripts/gen_env.sh            # Windows: .\scripts\gen_env.ps1
 docker compose up --build -d
 ```
-Open http://localhost and follow the setup wizard (needs `SETUP_TOKEN` from `.env`). Full guide: `docs/INSTALL.md`.
-Testing guide and acceptance checklist: `docs/TESTING.md`. GitHub workflow: `docs/WORKFLOW.md`.
+Open http://localhost and follow the setup wizard (needs `SETUP_TOKEN` from `.env`). Full guide: `report/docs/INSTALL.md`.
+Testing guide and acceptance checklist: `report/docs/TESTING.md`. GitHub workflow: `report/docs/WORKFLOW.md`.
 
 ## How a scan stays safe
 1. **Authorization gate** (`docs/TARGETS.md`): only approved, unexpired targets can be scanned; loopback, link-local and

@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=2560, initial-scale=1.0" />
+  <title>Orion AI Security — DEPI Project Roadmap Infographic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #f4f7fb;
+      --bg-surface: rgba(255, 255, 255, 0.94);
+      --bg-tinted: #f8fafc;
+      --deep-blue: #1e3a8a;
+      --blue-mid: #2563eb;
+      --purple: #6d28d9;
+      --cyan: #0891b2;
+      --orange: #ea580c;
+      --green: #059669;
+      --ink-900: #0f172a;
+      --ink-700: #334155;
+      --ink-500: #64748b;
+      --border-soft: rgba(15, 23, 42, 0.08);
+      --shadow-card: 0 10px 28px -10px rgba(15, 23, 42, 0.10), 0 2px 8px -2px rgba(30, 58, 138, 0.05);
+      --radius-outer: 20px;
+      --radius-inner: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 2560px;
+      height: 1440px;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--ink-900);
+      background:
+        radial-gradient(1200px 640px at 8% 0%, rgba(37, 99, 235, 0.08), transparent 60%),
+        radial-gradient(1100px 620px at 94% 12%, rgba(109, 40, 217, 0.08), transparent 58%),
+        radial-gradient(1000px 520px at 50% 100%, rgba(8, 145, 178, 0.07), transparent 60%),
+        var(--bg-canvas);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .slide {
+      width: 2560px;
+      height: 1440px;
+      padding: 24px 40px 26px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      position: relative;
+    }
+
+    /* Subtle architectural grid lines */
+    .slide::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(30, 58, 138, 0.028) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 58, 138, 0.028) 1px, transparent 1px);
+      background-size: 64px 64px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .slide > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ==================== STEP 0 HEADER (~8% height = 114px) ==================== */
+    .header-bar {
+      height: 114px;
+      background: #ffffff;
+      border: 1px solid rgba(30, 58, 138, 0.10);
+      border-radius: 22px;
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow-card);
+    }
+
+    .depi-brand {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .depi-logo-box {
+      height: 88px;
+      padding: 4px 10px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .depi-logo-box img {
+      height: 78px;
+      width: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .depi-divider {
+      width: 2px;
+      height: 64px;
+      background: linear-gradient(180deg, rgba(30, 58, 138, 0.12), rgba(8, 145, 178, 0.45), rgba(5, 150, 105, 0.12));
+      border-radius: 99px;
+    }
+
+    .depi-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .depi-eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--deep-blue);
+    }
+
+    .depi-tag {
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: rgba(5, 150, 105, 0.10);
+      color: var(--green);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .depi-track-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 16px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, rgba(30, 58, 138, 0.08), rgba(8, 145, 178, 0.10));
+      border: 1px solid rgba(8, 145, 178, 0.22);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink-900);
+    }
+
+    .depi-track-pill span {
+      color: var(--cyan);
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: 13px;
+      letter-spacing: 0.07em;
+    }
+
+    .project-title-area {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .project-heading {
+      text-align: right;
+    }
+
+    .project-heading h1 {
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.05;
+      background: linear-gradient(95deg, var(--deep-blue) 0%, var(--purple) 55%, var(--cyan) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .project-heading p {
+      margin-top: 5px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink-700);
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, auto);
+      gap: 10px;
+    }
+
+    .kpi-pill {
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: var(--bg-tinted);
+      border: 1px solid var(--border-soft);
+      text-align: center;
+      min-width: 106px;
+    }
+
+    .kpi-pill .val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--deep-blue);
+    }
+
+    .kpi-pill.purple .val { color: var(--purple); }
+    .kpi-pill.cyan .val { color: var(--cyan); }
+    .kpi-pill.green .val { color: var(--green); }
+
+    .kpi-pill .lbl {
+      margin-top: 3px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-500);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* ==================== SHARED CARD ARCHITECTURE ==================== */
+    .shell {
+      background: rgba(255, 255, 255, 0.58);
+      border: 1px solid rgba(15, 23, 42, 0.07);
+      border-radius: var(--radius-outer);
+      padding: 7px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: var(--radius-inner);
+      padding: 18px 20px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--deep-blue), var(--cyan));
+    }
+
+    .card.theme-orange::before { background: linear-gradient(90deg, var(--orange), #fb923c); }
+    .card.theme-cyan::before { background: linear-gradient(90deg, var(--cyan), var(--blue-mid)); }
+    .card.theme-purple::before { background: linear-gradient(90deg, var(--purple), #a855f7); }
+    .card.theme-green::before { background: linear-gradient(90deg, var(--green), #34d399); }
+    .card.theme-blue-purple::before { background: linear-gradient(90deg, var(--deep-blue), var(--purple)); }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .icon-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: rgba(30, 58, 138, 0.09);
+      color: var(--deep-blue);
+    }
+
+    .icon-badge.orange { background: rgba(234, 88, 12, 0.11); color: var(--orange); }
+    .icon-badge.cyan { background: rgba(8, 145, 178, 0.11); color: var(--cyan); }
+    .icon-badge.purple { background: rgba(109, 40, 217, 0.11); color: var(--purple); }
+    .icon-badge.green { background: rgba(5, 150, 105, 0.11); color: var(--green); }
+
+    .icon-badge svg {
+      width: 21px;
+      height: 21px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .card-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--ink-900);
+    }
+
+    .step-chip {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--ink-500);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .kw-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kw-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 11px;
+      background: var(--bg-tinted);
+      border: 1px solid rgba(15, 23, 42, 0.05);
+    }
+
+    .kw-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 99px;
+      background: var(--blue-mid);
+      margin-top: 7px;
+      flex-shrink: 0;
+    }
+
+    .kw-dot.orange { background: var(--orange); }
+    .kw-dot.cyan { background: var(--cyan); }
+    .kw-dot.purple { background: var(--purple); }
+    .kw-dot.green { background: var(--green); }
+
+    .kw-text {
+      font-size: 15.5px;
+      line-height: 1.35;
+      font-weight: 600;
+      color: var(--ink-900);
+    }
+
+    .kw-text small {
+      display: block;
+      margin-top: 2px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-500);
+    }
+
+    /* ==================== UPPER ROADMAP ROW ==================== */
+    .upper-roadmap {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 396px 26px 396px 26px 446px 26px 546px 26px 592px;
+      align-items: stretch;
+    }
+
+    .col-stack {
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .flow-arrow svg {
+      width: 24px;
+      height: 44px;
+    }
+
+    /* Core Features 4 Pillars */
+    .pillars-grid {
+      display: grid;
+      grid-template-rows: repeat(4, 1fr);
+      gap: 12px;
+      flex: 1;
+    }
+
+    .pillar-card {
+      padding: 13px 15px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+      border: 1px solid rgba(8, 145, 178, 0.16);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .pillar-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(30, 58, 138, 0.10), rgba(8, 145, 178, 0.14));
+      color: var(--deep-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .pillar-icon svg {
+      width: 23px;
+      height: 23px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+    }
+
+    .pillar-body h3 {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--ink-900);
+      margin-bottom: 5px;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .mini-tag {
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: #eef2ff;
+      color: var(--deep-blue);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .mini-tag.cyan { background: #ecfeff; color: #0e7490; }
+    .mini-tag.purple { background: #f3e8ff; color: #6d28d9; }
+    .mini-tag.orange { background: #fff7ed; color: #c2410c; }
+    .mini-tag.green { background: #ecfdf5; color: #047857; }
+
+    /* System Architecture Diagram */
+    .arch-flow {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex: 1;
+      gap: 6px;
+    }
+
+    .arch-node {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bg-tinted);
+      border: 1px solid rgba(30, 58, 138, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .arch-node.highlight {
+      background: linear-gradient(90deg, rgba(30, 58, 138, 0.07), rgba(109, 40, 217, 0.08));
+      border-color: rgba(109, 40, 217, 0.24);
+    }
+
+    .arch-node.dark-accent {
+      background: linear-gradient(95deg, #0f172a, #1e3a8a);
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    .arch-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .arch-left svg {
+      width: 19px;
+      height: 19px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      flex-shrink: 0;
+    }
+
+    .arch-name {
+      font-size: 15px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .arch-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-500);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .arch-node.dark-accent .arch-sub {
+      color: #93c5fd;
+    }
+
+    .arch-down {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 16px;
+      color: var(--cyan);
+    }
+
+    .arch-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .arch-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid rgba(8, 145, 178, 0.22);
+    }
+
+    .arch-box h4 {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--deep-blue);
+      margin-bottom: 3px;
+    }
+
+    .arch-box p {
+      font-size: 12.8px;
+      font-weight: 600;
+      color: var(--ink-700);
+      line-height: 1.3;
+    }
+
+    /* AI Components */
+    .ai-banner {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .ai-infra-pill {
+      padding: 10px 13px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(109, 40, 217, 0.08), rgba(8, 145, 178, 0.08));
+      border: 1px solid rgba(109, 40, 217, 0.20);
+    }
+
+    .ai-infra-pill strong {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--purple);
+      margin-bottom: 2px;
+    }
+
+    .ai-infra-pill span {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-700);
+    }
+
+    .ai-roles-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .ai-role {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--bg-tinted);
+      border: 1px solid rgba(109, 40, 217, 0.14);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .ai-role.wide {
+      grid-column: span 2;
+      background: linear-gradient(90deg, #faf5ff 0%, #f0f9ff 100%);
+      border-color: rgba(109, 40, 217, 0.22);
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ai-role-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ai-role-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink-900);
+    }
+
+    .ai-phase {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(109, 40, 217, 0.10);
+      color: var(--purple);
+    }
+
+    .ai-role-desc {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-700);
+      line-height: 1.3;
+    }
+
+    .ai-footer-note {
+      padding: 9px 13px;
+      border-radius: 11px;
+      background: #ecfdf5;
+      border: 1px solid rgba(5, 150, 105, 0.22);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #065f46;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* ==================== LOWER STRIP (364px) ==================== */
+    .lower-strip {
+      height: 364px;
+      display: grid;
+      grid-template-columns: 730px 470px 590px 630px;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    /* Tech Stack Badges */
+    .tech-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      justify-content: space-between;
+      flex: 1;
+    }
+
+    .tech-group-label {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-500);
+      margin-bottom: 5px;
+    }
+
+    .badge-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tech-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid rgba(30, 58, 138, 0.14);
+      color: var(--ink-900);
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+      white-space: nowrap;
+    }
+
+    .tech-badge.b { border-color: rgba(37, 99, 235, 0.28); background: #eff6ff; color: #1e40af; }
+    .tech-badge.p { border-color: rgba(109, 40, 217, 0.25); background: #f5f3ff; color: #5b21b6; }
+    .tech-badge.c { border-color: rgba(8, 145, 178, 0.28); background: #ecfeff; color: #155e75; }
+
+    /* Deployment & Hardening */
+    .deploy-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .deploy-box {
+      padding: 12px 13px;
+      border-radius: 12px;
+      background: var(--bg-tinted);
+      border: 1px solid rgba(8, 145, 178, 0.16);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .deploy-box strong {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--deep-blue);
+    }
+
+    .deploy-box span {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-700);
+      line-height: 1.3;
+    }
+
+    /* Development Timeline */
+    .timeline-track {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      flex: 1;
+      align-items: center;
+      position: relative;
+      padding-top: 8px;
+    }
+
+    .timeline-track::before {
+      content: "";
+      position: absolute;
+      top: 38px;
+      left: 36px;
+      right: 36px;
+      height: 3px;
+      background: linear-gradient(90deg, var(--deep-blue), var(--purple), var(--cyan), var(--orange), var(--green));
+      border-radius: 99px;
+      z-index: 0;
+    }
+
+    .tl-step {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      height: 100%;
+    }
+
+    .tl-node {
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid var(--deep-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--deep-blue);
+      box-shadow: 0 4px 10px rgba(30, 58, 138, 0.14);
+      margin-bottom: 14px;
+      margin-top: 10px;
+    }
+
+    .tl-step:nth-child(2) .tl-node { border-color: var(--purple); color: var(--purple); }
+    .tl-step:nth-child(3) .tl-node { border-color: var(--cyan); color: var(--cyan); }
+    .tl-step:nth-child(4) .tl-node { border-color: var(--orange); color: var(--orange); }
+    .tl-step:nth-child(5) .tl-node { border-color: var(--green); color: var(--green); }
+
+    .tl-box {
+      width: 100%;
+      flex: 1;
+      padding: 12px 8px;
+      border-radius: 12px;
+      background: var(--bg-tinted);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tl-box h4 {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--ink-900);
+    }
+
+    .tl-box span {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-500);
+      line-height: 1.3;
+    }
+
+    /* Project Outcomes */
+    .outcomes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .outcome-pill {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #ecfdf5 0%, #f8fafc 100%);
+      border: 1px solid rgba(5, 150, 105, 0.22);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .check-circle {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--green);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .check-circle svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.6;
+    }
+
+    .outcome-text strong {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--ink-900);
+    }
+
+    .outcome-text span {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-500);
+    }
+  </style>
+</head>
+<body>
+  <div class="slide">
+    <!-- ==================== DEPI HEADER (~8% Height) ==================== -->
+    <header class="header-bar">
+      <div class="depi-brand">
+        <div class="depi-logo-box">
+          <img src="data:image/jpeg;base64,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" alt="DEPI Logo" />
+        </div>
+        <div class="depi-divider"></div>
+        <div class="depi-meta">
+          <div class="depi-eyebrow">
+            <span>DEPI — Digital Egypt Pioneers Initiative</span>
+            <span class="depi-tag">GRADUATION PROJECT</span>
+          </div>
+          <div class="depi-track-pill">
+            <span>Track:</span>
+            Vulnerability Analyst and Penetration Tester
+          </div>
+        </div>
+      </div>
+
+      <div class="project-title-area">
+        <div class="project-heading">
+          <h1>Orion AI Security</h1>
+          <p>Automated Attack Surface Management &amp; 5-Phase AI Web Pentesting Platform</p>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-pill">
+            <div class="val">19</div>
+            <div class="lbl">Scanners</div>
+          </div>
+          <div class="kpi-pill purple">
+            <div class="val">7</div>
+            <div class="lbl">AI Roles</div>
+          </div>
+          <div class="kpi-pill cyan">
+            <div class="val">14</div>
+            <div class="lbl">DB Tables</div>
+          </div>
+          <div class="kpi-pill green">
+            <div class="val">155+</div>
+            <div class="lbl">Auto Tests</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== UPPER ROADMAP (LEFT -> RIGHT) ==================== -->
+    <main class="upper-roadmap">
+      <!-- Column 1: Overview + Business Problem -->
+      <div class="col-stack">
+        <section class="shell">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <div class="icon-badge">
+                  <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <h2 class="card-title">Project Overview</h2>
+              </div>
+              <span class="step-chip">01</span>
+            </div>
+            <ul class="kw-list">
+              <li class="kw-item">
+                <span class="kw-dot"></span>
+                <div class="kw-text">Automated Security Platform<small>Unified Network &amp; Web Vulnerability Assessment</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot cyan"></span>
+                <div class="kw-text">5-Phase AI Pentesting<small>Recon → Discovery → Core → Hunting → Attack Graph</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot purple"></span>
+                <div class="kw-text">Multi-Tenant SaaS Isolation<small>Tenant-scoped org_id, RBAC &amp; Credit Metering</small></div>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="shell">
+          <div class="card theme-orange">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <div class="icon-badge orange">
+                  <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </div>
+                <h2 class="card-title">Business Problem</h2>
+              </div>
+              <span class="step-chip">02</span>
+            </div>
+            <ul class="kw-list">
+              <li class="kw-item">
+                <span class="kw-dot orange"></span>
+                <div class="kw-text">Fragmented Security Tools<small>Manual CLI chaining wastes pentester hours</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot orange"></span>
+                <div class="kw-text">SPA Blind Spots &amp; Noise<small>Missing DOM XSS, false positives, duplicate alerts</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot orange"></span>
+                <div class="kw-text">Authorization &amp; Privacy Risks<small>Unauthorized scans &amp; raw PII sent to cloud LLMs</small></div>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <!-- Connector 1 -->
+      <div class="flow-arrow">
+        <svg viewBox="0 0 24 44" fill="none">
+          <path d="M3 22H19M13 15L20 22L13 29" stroke="#0891b2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- Column 2: Proposed Solution + Target Users -->
+      <div class="col-stack">
+        <section class="shell">
+          <div class="card theme-cyan">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <div class="icon-badge cyan">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+                </div>
+                <h2 class="card-title">Proposed Solution</h2>
+              </div>
+              <span class="step-chip">03</span>
+            </div>
+            <ul class="kw-list">
+              <li class="kw-item">
+                <span class="kw-dot cyan"></span>
+                <div class="kw-text">Hybrid CLI + Python Engine<small>19 scanners with built-in native fallbacks</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot"></span>
+                <div class="kw-text">Double-Check Legal Gate<small>Signed attestation checked in API &amp; Worker</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot purple"></span>
+                <div class="kw-text">Local CVSS + Masked AI<small>3-tier local CVSS v3.1 &amp; PII DataMasker proxy</small></div>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="shell">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <div class="icon-badge">
+                  <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <h2 class="card-title">Target Users</h2>
+              </div>
+              <span class="step-chip">04</span>
+            </div>
+            <ul class="kw-list">
+              <li class="kw-item">
+                <span class="kw-dot"></span>
+                <div class="kw-text">SOC, Red &amp; Blue Teams<small>Attack chain visibility &amp; finding lifecycle</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot purple"></span>
+                <div class="kw-text">Penetration Testers<small>Advanced Mode (7–30 min) deep hunting</small></div>
+              </li>
+              <li class="kw-item">
+                <span class="kw-dot cyan"></span>
+                <div class="kw-text">Developers &amp; Enterprises<small>OWASP/CWE fixes, Scan Diff &amp; SaaS governance</small></div>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <!-- Connector 2 -->
+      <div class="flow-arrow">
+        <svg viewBox="0 0 24 44" fill="none">
+          <path d="M3 22H19M13 15L20 22L13 29" stroke="#2563eb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- Column 3: Core Features -->
+      <section class="shell">
+        <div class="card theme-cyan">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge cyan">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              </div>
+              <h2 class="card-title">Core Features</h2>
+            </div>
+            <span class="step-chip">05 • 4 PILLARS</span>
+          </div>
+
+          <div class="pillars-grid">
+            <div class="pillar-card">
+              <div class="pillar-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+              </div>
+              <div class="pillar-body">
+                <h3>Network &amp; Asset Discovery</h3>
+                <div class="tag-row">
+                  <span class="mini-tag">Nmap -sV &amp; NSE</span>
+                  <span class="mini-tag cyan">Live Network Map</span>
+                  <span class="mini-tag">OS &amp; Ports</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pillar-card">
+              <div class="pillar-icon">
+                <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              </div>
+              <div class="pillar-body">
+                <h3>5-Phase AI Web Pentesting</h3>
+                <div class="tag-row">
+                  <span class="mini-tag purple">Playwright SPA</span>
+                  <span class="mini-tag">SQLi • XSS • IDOR • JWT</span>
+                  <span class="mini-tag purple">Attack Graph</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pillar-card">
+              <div class="pillar-icon">
+                <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <div class="pillar-body">
+                <h3>Authorization &amp; Hardening</h3>
+                <div class="tag-row">
+                  <span class="mini-tag orange">Legal Attestation</span>
+                  <span class="mini-tag">TOTP • WebAuthn • OTP</span>
+                  <span class="mini-tag orange">SSRF Guard</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pillar-card">
+              <div class="pillar-icon">
+                <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              </div>
+              <div class="pillar-body">
+                <h3>Threat Intel &amp; Reporting</h3>
+                <div class="tag-row">
+                  <span class="mini-tag green">Breach Check</span>
+                  <span class="mini-tag cyan">Scan Diff</span>
+                  <span class="mini-tag green">PDF / HTML / CSV</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Connector 3 -->
+      <div class="flow-arrow">
+        <svg viewBox="0 0 24 44" fill="none">
+          <path d="M3 22H19M13 15L20 22L13 29" stroke="#6d28d9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- Column 4: System Architecture (Actual Document Flow) -->
+      <section class="shell">
+        <div class="card theme-blue-purple">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge">
+                <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="6" rx="2"/><rect x="2" y="15" width="20" height="6" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+              </div>
+              <h2 class="card-title">System Architecture</h2>
+            </div>
+            <span class="step-chip">06 • ACTUAL FLOW</span>
+          </div>
+
+          <div class="arch-flow">
+            <div class="arch-node">
+              <div class="arch-left">
+                <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span class="arch-name">Users &amp; Auth</span>
+              </div>
+              <span class="arch-sub">RBAC • TOTP / WebAuthn / Email OTP</span>
+            </div>
+            <div class="arch-down">▼</div>
+
+            <div class="arch-node">
+              <div class="arch-left">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg>
+                <span class="arch-name">React 19 UI + Nginx</span>
+              </div>
+              <span class="arch-sub">PWA • Strict CSP • Live WS</span>
+            </div>
+            <div class="arch-down">▼</div>
+
+            <div class="arch-node">
+              <div class="arch-left">
+                <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span class="arch-name">FastAPI Backend API</span>
+              </div>
+              <span class="arch-sub">read_only • Auth Gate • Credits</span>
+            </div>
+            <div class="arch-down">▼</div>
+
+            <div class="arch-node highlight">
+              <div class="arch-left">
+                <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span class="arch-name">Redis + Celery Worker</span>
+              </div>
+              <span class="arch-sub">Double Gate • Progress WS • c=2</span>
+            </div>
+            <div class="arch-down">▼</div>
+
+            <div class="arch-node dark-accent">
+              <div class="arch-left">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span class="arch-name">ScanOrchestrator + AI</span>
+              </div>
+              <span class="arch-sub">19 Tools • Phase 1–5 • DataMasker</span>
+            </div>
+            <div class="arch-down">▼</div>
+
+            <div class="arch-split">
+              <div class="arch-box">
+                <h4>PostgreSQL 15 (14 Tables)</h4>
+                <p>SHA-256 Fingerprints • Findings • Audit Log • Fernet Secrets</p>
+              </div>
+              <div class="arch-box">
+                <h4>External APIs &amp; OSINT</h4>
+                <p>Groq / OpenAI / Ollama • XposedOrNot • crt.sh • Wayback • SMTP</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Connector 4 -->
+      <div class="flow-arrow">
+        <svg viewBox="0 0 24 44" fill="none">
+          <path d="M3 22H19M13 15L20 22L13 29" stroke="#6d28d9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- Column 5: AI Components (7 Modules) -->
+      <section class="shell">
+        <div class="card theme-purple">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge purple">
+                <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M9.5 9.5c.8-1 2.2-1 3 0"/><path d="M9.5 14.5c1.5 1 3.5 1 5 0"/></svg>
+              </div>
+              <h2 class="card-title">AI Components</h2>
+            </div>
+            <span class="step-chip">07 • 7 ROLES</span>
+          </div>
+
+          <div class="ai-banner">
+            <div class="ai-infra-pill">
+              <strong>UniversalAIAdapter</strong>
+              <span>Groq Cloud • BYOK OpenAI/DeepSeek • Local Ollama</span>
+            </div>
+            <div class="ai-infra-pill">
+              <strong>DataMasker Privacy Proxy</strong>
+              <span>Redacts IPs/Emails/Hosts → [REDACTED-*]</span>
+            </div>
+          </div>
+
+          <div class="ai-roles-grid">
+            <div class="ai-role">
+              <div class="ai-role-top">
+                <span class="ai-role-name">1. ReconAnalyzer</span>
+                <span class="ai-phase">PHASE 1</span>
+              </div>
+              <div class="ai-role-desc">Prioritizes crawl paths &amp; Nuclei tags</div>
+            </div>
+
+            <div class="ai-role">
+              <div class="ai-role-top">
+                <span class="ai-role-name">2. AttackPlanner</span>
+                <span class="ai-phase">PHASE 2</span>
+              </div>
+              <div class="ai-role-desc">Routes targets to SQLi / XSS / IDOR tools</div>
+            </div>
+
+            <div class="ai-role wide">
+              <div>
+                <div class="ai-role-top" style="justify-content:flex-start; gap:10px;">
+                  <span class="ai-role-name">3. AIDeepHunter (Autonomous Agent)</span>
+                  <span class="ai-phase">PHASE 4.5</span>
+                </div>
+                <div class="ai-role-desc">6 attack vectors (SQLi/NoSQL/SSTI/XXE/SSRF/Header Spoofing) + live AI hypotheses</div>
+              </div>
+              <span class="mini-tag purple">150s–1400s</span>
+            </div>
+
+            <div class="ai-role">
+              <div class="ai-role-top">
+                <span class="ai-role-name">4. GhostAnalyst</span>
+                <span class="ai-phase">PHASE 5</span>
+              </div>
+              <div class="ai-role-desc">Dedup, 3-tier CVSS v3.1 &amp; Risk Score</div>
+            </div>
+
+            <div class="ai-role">
+              <div class="ai-role-top">
+                <span class="ai-role-name">5. AttackGraph DAG</span>
+                <span class="ai-phase">PHASE 5</span>
+              </div>
+              <div class="ai-role-desc">4-stage chain: Entry → Foothold → Pivot → Impact</div>
+            </div>
+
+            <div class="ai-role">
+              <div class="ai-role-top">
+                <span class="ai-role-name">6. AI Copilot</span>
+                <span class="ai-phase">POST-SCAN</span>
+              </div>
+              <div class="ai-role-desc">Bilingual chat + OWASP remediation code</div>
+            </div>
+
+            <div class="ai-role">
+              <div class="ai-role-top">
+                <span class="ai-role-name">7. Breach Intel</span>
+                <span class="ai-phase">OSINT</span>
+              </div>
+              <div class="ai-role-desc">Infostealer vs Combo classification</div>
+            </div>
+          </div>
+
+          <div class="ai-footer-note">
+            <span>✓ Rule-Based &amp; Offline Fallback on Every AI Stage</span>
+            <span style="font-family:'JetBrains Mono', monospace; font-size:12px; white-space:nowrap;">ZERO DOWNTIME</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== LOWER STRIP ==================== -->
+    <section class="lower-strip">
+      <!-- 08 Technology Stack -->
+      <div class="shell">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge">
+                <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              </div>
+              <h2 class="card-title">Technology Stack</h2>
+            </div>
+            <span class="step-chip">08</span>
+          </div>
+
+          <div class="tech-groups">
+            <div>
+              <div class="tech-group-label">Backend, Queue &amp; Data</div>
+              <div class="badge-wrap">
+                <span class="tech-badge b">Python 3.12</span>
+                <span class="tech-badge b">FastAPI</span>
+                <span class="tech-badge b">Uvicorn</span>
+                <span class="tech-badge b">Celery</span>
+                <span class="tech-badge b">Redis</span>
+                <span class="tech-badge b">PostgreSQL 15</span>
+                <span class="tech-badge b">SQLAlchemy</span>
+                <span class="tech-badge b">Pydantic</span>
+              </div>
+            </div>
+            <div>
+              <div class="tech-group-label">Frontend, Auth &amp; Security</div>
+              <div class="badge-wrap">
+                <span class="tech-badge c">React 19</span>
+                <span class="tech-badge c">Vite 6</span>
+                <span class="tech-badge c">PWA</span>
+                <span class="tech-badge c">Playwright</span>
+                <span class="tech-badge c">WebAuthn</span>
+                <span class="tech-badge c">PyJWT</span>
+                <span class="tech-badge c">bcrypt</span>
+                <span class="tech-badge c">Fernet</span>
+              </div>
+            </div>
+            <div>
+              <div class="tech-group-label">Scanners, Infra &amp; Export</div>
+              <div class="badge-wrap">
+                <span class="tech-badge p">Nmap</span>
+                <span class="tech-badge p">Sqlmap</span>
+                <span class="tech-badge p">Nuclei</span>
+                <span class="tech-badge p">Katana</span>
+                <span class="tech-badge p">Dalfox</span>
+                <span class="tech-badge p">Ffuf</span>
+                <span class="tech-badge p">Docker</span>
+                <span class="tech-badge p">Nginx</span>
+                <span class="tech-badge p">ReportLab</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 09 Deployment & Container Isolation -->
+      <div class="shell">
+        <div class="card theme-cyan">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge cyan">
+                <svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+              </div>
+              <h2 class="card-title">Deployment</h2>
+            </div>
+            <span class="step-chip">09 • DOCKER</span>
+          </div>
+
+          <div class="deploy-list">
+            <div class="deploy-box">
+              <strong>Nginx Gateway</strong>
+              <span>Frontend net + strict CSP &amp; TLS headers</span>
+            </div>
+            <div class="deploy-box">
+              <strong>Hardened API</strong>
+              <span>read_only FS + cap_drop: ALL</span>
+            </div>
+            <div class="deploy-box">
+              <strong>Scanner Worker</strong>
+              <span>Secret-free env + NET_RAW only</span>
+            </div>
+            <div class="deploy-box">
+              <strong>Internal Data Net</strong>
+              <span>Postgres &amp; Redis isolated + SSRF Guard</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 10 Development Timeline -->
+      <div class="shell">
+        <div class="card theme-blue-purple">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge purple">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <h2 class="card-title">Development Timeline</h2>
+            </div>
+            <span class="step-chip">10 • PHASES</span>
+          </div>
+
+          <div class="timeline-track">
+            <div class="tl-step">
+              <div class="tl-node">P1</div>
+              <div class="tl-box">
+                <h4>Planning</h4>
+                <span>Scope Gate &amp; Threat Model</span>
+              </div>
+            </div>
+            <div class="tl-step">
+              <div class="tl-node">P2</div>
+              <div class="tl-box">
+                <h4>Design</h4>
+                <span>14-Table SaaS DB &amp; UI System</span>
+              </div>
+            </div>
+            <div class="tl-step">
+              <div class="tl-node">P3</div>
+              <div class="tl-box">
+                <h4>Build</h4>
+                <span>19 Scanners &amp; 7 AI Roles</span>
+              </div>
+            </div>
+            <div class="tl-step">
+              <div class="tl-node">P4</div>
+              <div class="tl-box">
+                <h4>Testing</h4>
+                <span>155 Pytest + Playwright E2E</span>
+              </div>
+            </div>
+            <div class="tl-step">
+              <div class="tl-node">P5</div>
+              <div class="tl-box">
+                <h4>Deploy</h4>
+                <span>Docker Stack &amp; GitHub CI</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 11 Project Outcomes -->
+      <div class="shell">
+        <div class="card theme-green">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <div class="icon-badge green">
+                <svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+              <h2 class="card-title">Project Outcomes</h2>
+            </div>
+            <span class="step-chip">11 • DELIVERABLES</span>
+          </div>
+
+          <div class="outcomes-grid">
+            <div class="outcome-pill">
+              <div class="check-circle"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+              <div class="outcome-text"><strong>Working Web App</strong><span>React 19 + Installable PWA</span></div>
+            </div>
+            <div class="outcome-pill">
+              <div class="check-circle"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+              <div class="outcome-text"><strong>Security Dashboard</strong><span>Network Map &amp; Attack Graph</span></div>
+            </div>
+            <div class="outcome-pill">
+              <div class="check-circle"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+              <div class="outcome-text"><strong>REST API &amp; WS</strong><span>21 FastAPI Route Modules</span></div>
+            </div>
+            <div class="outcome-pill">
+              <div class="check-circle"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+              <div class="outcome-text"><strong>Hybrid AI Scanner</strong><span>19 Tools + 7 AI Modules</span></div>
+            </div>
+            <div class="outcome-pill">
+              <div class="check-circle"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+              <div class="outcome-text"><strong>Verified CI/CD</strong><span>Docker Stack + Automated Tests</span></div>
+            </div>
+            <div class="outcome-pill">
+              <div class="check-circle"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+              <div class="outcome-text"><strong>Reports &amp; Docs</strong><span>PDF / HTML / CSV + Study Guide</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

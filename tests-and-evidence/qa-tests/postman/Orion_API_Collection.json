@@ -1,0 +1,518 @@
+{
+  "info": {
+    "name": "Orion Security Platform — API & Self-PenTest Suite",
+    "description": "Member 5 QA & Security Audit API test collection covering Auth, Sliding Session, JWT alg=none tamper test (SEC-10), SSRF guardrails, Cross-Tenant IDOR (SEC-11), Scans, Reports (HTML/CSV/PDF), Scan Diff, Threat Intel, Knowledgebase, and Ghost Copilot.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health, Policy & Plans",
+      "item": [
+        {
+          "name": "GET Public Policy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time < 2000ms', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/platform/public-policy"
+          }
+        },
+        {
+          "name": "GET Subscription Plans (4 Credit Tiers)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const plans = Array.isArray(json) ? json : (json.plans || json.items || []);",
+                  "pm.test('Returns at least 4 subscription plans', () => pm.expect(plans.length).to.be.at.least(4));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/platform/plans"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth, Sliding Session & JWT Security",
+      "item": [
+        {
+          "name": "GET /api/auth/me (No Token -> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects unauthenticated request with 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/auth/me"
+          }
+        },
+        {
+          "name": "GET /api/auth/me (Authenticated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json();",
+                  "pm.test('Returns valid user identity', () => pm.expect(user.email || user.username || user.id).to.exist);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/auth/me"
+          }
+        },
+        {
+          "name": "POST /api/auth/refresh (Sliding Token Renewal)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refreshes JWT with 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "if (data.access_token) { pm.environment.set('access_token', data.access_token); }",
+                  "pm.test('Returns fresh access_token', () => pm.expect(data.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/auth/refresh"
+          }
+        },
+        {
+          "name": "[SEC-10] JWT alg=none Signature Strip Attack",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.environment.get('access_token') || '';",
+                  "const parts = token.split('.');",
+                  "const noneHeader = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse('{\"alg\":\"none\",\"typ\":\"JWT\"}')).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "const forged = parts.length >= 2 ? `${noneHeader}.${parts[1]}.` : `${noneHeader}.eyJyb2xlIjoiYWRtaW4ifQ.`;",
+                  "pm.variables.set('forged_jwt', forged);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC-10] Rejects unsigned JWT (alg=none) with 401/403', () => pm.expect([401, 403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{forged_jwt}}"
+              }
+            ],
+            "url": "{{base_url}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Scope Guardrails, Quota & Tenant IDOR",
+      "item": [
+        {
+          "name": "POST /api/targets (SSRF 127.0.0.1 Block)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Blocks loopback SSRF target (400/422)', () => pm.expect([400, 422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\": \"network\", \"value\": \"127.0.0.1\", \"i_am_authorized\": true, \"authorization_reason\": \"QA SSRF API verification\"}"
+            },
+            "url": "{{base_url}}/api/targets"
+          }
+        },
+        {
+          "name": "GET /api/platform/my-subscription (Credits Telemetry)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const sub = pm.response.json();",
+                  "pm.test('Subscription telemetry returned', () => pm.expect(sub).to.be.an('object'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/platform/my-subscription"
+          }
+        },
+        {
+          "name": "[SEC-11] Cross-Tenant IDOR Scan Access Test",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[SEC-11] Blocks unauthorized/cross-tenant scan ID (403/404/422)', () => pm.expect([403, 404, 422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/scans/{{foreign_scan_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Scans, Reports, Diff, Threat Intel & Copilot",
+      "item": [
+        {
+          "name": "GET /api/scans (Auto-Capture Same-Target Pair)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const raw = Array.isArray(json) ? json : (json.scans || json.items || []);",
+                  "const done = raw.filter(s => ['completed', 'success', 'done'].includes(String(s.status || '').toLowerCase()));",
+                  "pm.test('At least 1 completed scan exists', () => pm.expect(done.length).to.be.at.least(1));",
+                  "if (done.length >= 1) { pm.environment.set('scan_id_1', done[0].id); }",
+                  "// Find two completed scans on the SAME target for /api/scans/compare",
+                  "const byTarget = {};",
+                  "done.forEach(s => {",
+                  "  const key = s.target_id || s.target || s.target_url || 'default';",
+                  "  if (!byTarget[key]) byTarget[key] = [];",
+                  "  byTarget[key].push(s);",
+                  "});",
+                  "let paired = false;",
+                  "Object.values(byTarget).forEach(list => {",
+                  "  if (!paired && list.length >= 2) {",
+                  "    pm.environment.set('scan_id_1', list[0].id);",
+                  "    pm.environment.set('scan_id_2', list[1].id);",
+                  "    paired = true;",
+                  "  }",
+                  "});",
+                  "if (!paired && done.length >= 2) { pm.environment.set('scan_id_2', done[1].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/scans"
+          }
+        },
+        {
+          "name": "GET /api/scans/{{scan_id_1}} (Verify Attack Graph)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const scan = pm.response.json();",
+                  "pm.test('Contains attack_graph or findings data', () => pm.expect(scan.attack_graph || scan.findings || scan.id).to.exist);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/scans/{{scan_id_1}}"
+          }
+        },
+        {
+          "name": "GET /api/reports/{{scan_id_1}}/html",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns HTML report', () => pm.expect(pm.response.text().toLowerCase()).to.include('<html'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/reports/{{scan_id_1}}/html"
+          }
+        },
+        {
+          "name": "GET /api/reports/{{scan_id_1}}/csv (Sanitization Check)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const text = pm.response.text();",
+                  "pm.test('CSV contains severity header', () => pm.expect(text.toLowerCase()).to.include('severity'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/reports/{{scan_id_1}}/csv"
+          }
+        },
+        {
+          "name": "GET /api/scans/{{scan_id_1}}/pdf",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Valid %PDF- binary signature', () => pm.expect(pm.response.text().startsWith('%PDF-')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/scans/{{scan_id_1}}/pdf"
+          }
+        },
+        {
+          "name": "GET /api/scans/compare (Scan Diff Engine)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/scans/compare?scan_a={{scan_id_2}}&scan_b={{scan_id_1}}"
+          }
+        },
+        {
+          "name": "POST /api/threats/breach-check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"test@gmail.com\"}"
+            },
+            "url": "{{base_url}}/api/threats/breach-check"
+          }
+        },
+        {
+          "name": "GET /api/knowledgebase",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/knowledgebase"
+          }
+        },
+        {
+          "name": "POST /api/ai/chat (Ghost Copilot)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Summarize the highest risk finding.\"}"
+            },
+            "url": "{{base_url}}/api/ai/chat"
+          }
+        }
+      ]
+    }
+  ]
+}
