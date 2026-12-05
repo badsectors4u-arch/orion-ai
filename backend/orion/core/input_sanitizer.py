@@ -87,7 +87,7 @@ ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 
 MAX_TARGET_LENGTH = 2048
 MAX_HOSTNAME_LENGTH = 253
-DNS_TIMEOUT_SECONDS = 3.0
+DNS_TIMEOUT_SECONDS = 8.0
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -128,19 +128,27 @@ def is_blocked_hostname(hostname: str) -> bool:
 
 
 async def _resolve(hostname: str) -> str:
-    """Async DNS resolution with timeout."""
+    """Async DNS resolution with bounded retries and timeout resilience."""
     loop = asyncio.get_running_loop()
-    try:
-        infos = await asyncio.wait_for(
-            loop.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP),
-            timeout=DNS_TIMEOUT_SECONDS,
-        )
-    except asyncio.TimeoutError:
-        raise ValueError(f"DNS timeout resolving '{hostname}'")
-    except socket.gaierror as e:
-        raise ValueError(f"DNS resolution failed for '{hostname}': {e}")
+    infos = None
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        proto = socket.IPPROTO_TCP if attempt < 2 else 0
+        try:
+            infos = await asyncio.wait_for(
+                loop.getaddrinfo(hostname, None, proto=proto),
+                timeout=DNS_TIMEOUT_SECONDS,
+            )
+            if infos:
+                break
+        except asyncio.TimeoutError as e:
+            last_exc = e
+        except socket.gaierror as e:
+            raise ValueError(f"DNS resolution failed for '{hostname}': {e}")
 
     if not infos:
+        if isinstance(last_exc, asyncio.TimeoutError):
+            raise ValueError(f"DNS timeout resolving '{hostname}'")
         raise ValueError(f"DNS returned no addresses for '{hostname}'")
 
     v4 = [info[4][0] for info in infos if info[0] == socket.AF_INET]

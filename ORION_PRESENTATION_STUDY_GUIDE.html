@@ -700,11 +700,11 @@
     <section class="card" id="s7">
       <h2>٧. كيف يُحسب السكور و <bdi>CVSS</bdi>؟ وهل نبحث في <bdi>NVD</bdi>؟</h2>
       <div class="callout">
-        <strong>الحقيقة الدقيقة من الكود:</strong> المنصة <strong>لا تتصل بواجهة <bdi>NVD API</bdi> (<bdi>nvd.nist.gov</bdi>) عبر الإنترنت وقت الفحص</strong>؛ بل تعتمد على ٣ طبقات محلية سريعة ومضمونة لتعيين <bdi>CVSS v3.1</bdi>:
+        <strong>الآلية الدقيقة من الكود (<bdi>Live NVD + CISA KEV + EPSS + Local Fallback</bdi>):</strong> المنصة تتصل حياً بقاعدة <strong><bdi>NIST NVD API v2.0</bdi></strong> (<bdi>services.nvd.nist.gov</bdi>) بالتكامل مع <strong><bdi>CISA KEV</bdi></strong> (الثغرات المستغلة فعلياً) و<strong><bdi>FIRST EPSS</bdi></strong> (احتمالية الاستغلال خلال ٣٠ يوماً) عبر خدمة <code class="eng">backend/orion/services/nvd_service.py</code>، مع طبقة احتياطية محلية سريعة عند غياب <bdi>CVE</bdi> أو انقطاع الإنترنت:
         <ol style="margin-bottom:0;">
-          <li><strong>السكور المباشر من الأداة أو الكاشف:</strong> سكربتات <bdi>Nmap NSE</bdi> (تقرأ عنصر <bdi>cvss</bdi> من الـ XML)، قوالب <bdi>Nuclei</bdi>، والقيم المعيارية داخل الفاحصات (<bdi>10.0</bdi> لتجاوز الدخول بـ SQLi، <bdi>9.8</bdi> لحقن الخطأ، <bdi>9.4</bdi> لـ SSTI، <bdi>9.1</bdi> لتسريب <code>.env</code>، <bdi>8.6</bdi> لـ IDOR/LFI، <bdi>8.2</bdi> لـ XXE وHeader Bypass، <bdi>7.5/6.1</bdi> لـ XSS).</li>
-          <li><strong>التعيين المرجعي حسب الشدة والسياق:</strong> عبر <code>GhostAnalyst._enrich_finding()</code> و<code>severity_to_cvss()</code> عند غياب الرقم (<bdi>Critical</bdi> 9.8/9.1، <bdi>High</bdi> 8.6/7.5، <bdi>Medium</bdi> 6.5/5.4، <bdi>Low</bdi> 3.7، <bdi>Info</bdi> 2.0) مع ربطها بتصنيف <bdi>CWE</bdi>.</li>
-          <li><strong>توليد <bdi>CVSS:3.1 Vector String</bdi>:</strong> مثل <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</code> تلقائياً في التقرير.</li>
+          <li><strong>الربط الحي بـ <bdi>NVD / CISA KEV / EPSS</bdi> (المرحلة ٥):</strong> أثناء <code>GhostAnalyst.correlate_and_analyze()</code> تستدعي المنصة <code>enrich_vulnerabilities()</code> لجلب <bdi>CVSS</bdi> الرسمي (<bdi>v3.1 / v3.0 / v4.0 / v2</bdi>) و<code>vectorString</code> و<code>baseSeverity</code> وتصنيفات <bdi>CWE</bdi> وروابط التحديثات من المصنعين (<bdi>Patch Advisories</bdi>)، مع تخزين مؤقت في الذاكرة (<bdi>24h</bdi> للـ <bdi>CVE</bdi> و<bdi>6h</bdi> لـ <bdi>CISA KEV</bdi>) ودعم مفتاح <code>NVD_API_KEY</code> الاختياري.</li>
+          <li><strong>معايرة <bdi>CWE Baseline</bdi> وحماية السكور العالي:</strong> عند وجود <bdi>CWE</bdi> فقط بدون <bdi>CVE</bdi> (مثل <bdi>CWE-200</bdi>)، توفر الخدمة بيانات استرشادية دون السماح لـ <bdi>CWE</bdi> عام مثل <code>CWE-200</code> بخفض أو استبدال سكور فاحص أعلى خطورة (مثل تسريب مفتاح <bdi>9.1 Critical</bdi>).</li>
+          <li><strong>السكور المباشر والبديل الحتمي:</strong> عند عدم توفر <bdi>CVE</bdi> تعتمد على مخرجات الأدوات (<bdi>Nmap NSE / Nuclei</bdi> والفاحصات مثل <bdi>10.0</bdi> لتجاوز الدخول بـ SQLi و<bdi>9.8</bdi> لحقن الخطأ و<bdi>9.1</bdi> لتسريب <code>.env</code>) أو <code>GhostAnalyst._enrich_finding()</code> و<code>severity_to_cvss()</code> مع توليد متجه <bdi>CVSS:3.1</bdi> تلقائياً، وإتاحة البحث الحي للمستخدم عبر <code>GET /api/findings/nvd/lookup</code> وتبويب <bdi>4. Advisories &amp; CWE</bdi>.</li>
         </ol>
       </div>
 
@@ -739,7 +739,7 @@ targets.py       -> GET/POST /api/targets | POST /check-scope | POST /{id}/appro
 scans.py         -> POST /api/scans, /{id}/approve, /{id}/cancel | GET /api/scans, /{id}, /{id}/findings
 ws.py            -> WS /api/ws/scans/{scan_id}
 dashboard.py     -> GET /api/dashboard, /api/alerts, /api/settings/ai
-findings.py      -> GET /api/findings/targets, /api/findings, /{id} | PATCH /{id}
+findings.py      -> GET /api/findings/targets, /api/findings, /{id}, /nvd/lookup | PATCH /{id}
 assets.py        -> GET /api/assets | netmap.py -> GET /api/netmap, /{scan_id} | diff.py -> GET /api/diff/compare
 reports.py       -> GET /api/reports/{scan_id}/html, /csv | pdf_export.py -> GET /api/reports/{scan_id}/pdf
 audit.py         -> GET /api/audit | ai_router.py -> POST /api/ai/chat | breaches.py -> POST /api/threats/breach-check
@@ -755,6 +755,7 @@ health           -> GET /api/health</pre>
           <tr><td><strong><bdi>SSL CT Logs</bdi></strong></td><td><bdi>crt.sh</bdi></td><td><code>https://crt.sh/?q=%25.{domain}&amp;output=json</code></td><td>استخراج الـ <bdi>Subdomains</bdi> من سجلات الشهادات العامة.</td></tr>
           <tr><td><strong><bdi>Web Archive</bdi></strong></td><td><bdi>Wayback Machine CDX</bdi></td><td><code>https://web.archive.org/cdx/search/cdx</code></td><td>جلب الروابط التاريخية المؤرشفة للنطاق.</td></tr>
           <tr><td><strong><bdi>Email &amp; Webhooks</bdi></strong></td><td><bdi>Google SMTP + Webhooks</bdi></td><td><code>smtp.gmail.com</code> (587 / 465)</td><td>إرسال أكواد <bdi>OTP</bdi> وإشعارات انتهاء الفحص، مع حماية الـ Webhook بـ <bdi>SSRF Guard</bdi>.</td></tr>
+          <tr><td><strong><bdi>Threat &amp; CVE Intel</bdi></strong></td><td><bdi>NIST NVD v2.0 + CISA KEV + FIRST EPSS</bdi></td><td><code>https://services.nvd.nist.gov/rest/json/cves/2.0</code><br><code>https://api.first.org/data/v1/epss</code></td><td>جلب <bdi>CVSS</bdi> الرسمي ومتجه الخطورة وروابط التحديثات، وحالة الاستغلال الفعلي (<bdi>KEV</bdi>) ونسبة احتمالية الاستغلال (<bdi>EPSS</bdi>).</td></tr>
         </tbody>
       </table>
     </section>
@@ -800,7 +801,7 @@ health           -> GET /api/health</pre>
 
       <h3>ثانياً: أسئلة الـ <bdi>CVSS</bdi> والمعمارية والذكاء الاصطناعي (س٢٦ – س٣٦)</h3>
 
-      <div class="qa-item"><div class="qa-q">٢٦. هل تجلب المنصة سكور <bdi>CVSS</bdi> من قاعدة <bdi>NVD</bdi> العالمية؟</div><p class="qa-a">لا؛ المنصة لا تتصل بـ <bdi>NVD API</bdi> وقت الفحص، بل تأخذ السكور من مخرجات الأدوات (<bdi>Nmap NSE / Nuclei</bdi>) أو من قيم معيارية داخل الفاحصات و<code>GhostAnalyst._enrich_finding()</code> مع ربط <bdi>CWE</bdi> وتوليد متجه <bdi>CVSS:3.1</bdi>.</p></div>
+      <div class="qa-item"><div class="qa-q">٢٦. هل تجلب المنصة سكور <bdi>CVSS</bdi> من قاعدة <bdi>NVD</bdi> العالمية؟</div><p class="qa-a">نعم؛ تتصل المنصة حياً عبر <code>nvd_service.py</code> بـ <bdi>NIST NVD API v2.0</bdi> و<bdi>CISA KEV</bdi> و<bdi>FIRST EPSS</bdi> في المرحلة الخامسة وعند فتح تفاصيل الثغرة أو البحث في <bdi>OWASP Knowledgebase</bdi> (<code>GET /api/findings/nvd/lookup</code>)، لتحديث <bdi>CVSS</bdi> والـ <bdi>Vector</bdi> وروابط الحلول، مع الاعتماد على مخرجات الأدوات و<code>GhostAnalyst._enrich_finding()</code> كبديل سريع إذا لم يوجد <bdi>CVE</bdi> ودون السماح لـ <bdi>CWE</bdi> عام مثل <code>CWE-200</code> بخفض سكور ثغرة <bdi>Critical</bdi>.</p></div>
       <div class="qa-item"><div class="qa-q">٢٧. ما معنى عامل التعقيد <bdi>AC</bdi> في متجه <bdi>CVSS v3.1</bdi>؟</div><p class="qa-a">يقيس سهولة استغلال الثغرة؛ <code>AC:L</code> تعقيد منخفض يعني تنجح مباشرة بلا شروط نادرة (يرفع السكور)، و<code>AC:H</code> تعقيد مرتفع يعني تعتمد على ظروف نادرة أو توقيت دقيق (يخفض السكور).</p></div>
       <div class="qa-item"><div class="qa-q">٢٨. ما الفرق بين <bdi>Security Score</bdi> و<bdi>Risk Score</bdi> و<bdi>CVSS</bdi>؟</div><p class="qa-a"><bdi>CVSS</bdi> (٠–١٠) يقيس خطورة الثغرة الواحدة؛ <bdi>Security Score</bdi> (٠–١٠٠) يقيس صحة الموقع بخصم ثابت من الثغرات المفتوحة فقط؛ و<bdi>Risk Score</bdi> يلخص خطر التقرير مع مكافأة لسلاسل الهجوم (<bdi>+10 / +5</bdi>).</p></div>
       <div class="qa-item"><div class="qa-q">٢٩. ما الفرق بين <bdi>CWE</bdi> و<bdi>CVE</bdi>؟</div><p class="qa-a"><bdi>CWE</bdi> يصنف نوع الخطأ البرمجي العام (مثل <bdi>CWE-89</bdi> للـ SQLi)، بينما <bdi>CVE</bdi> رقم ثغرة محددة في برنامج وإصدار بعينه (مثل <bdi>CVE-2007-0038</bdi>).</p></div>

@@ -8,6 +8,8 @@ from orion.api.schemas import FindingUpdate
 from orion.db import get_db
 from orion.models import Finding, FindingSighting, Scan, Target, User, utcnow
 from orion.scoring import SEVERITIES, empty_counts
+from orion.services.nvd_service import get_intel_for_finding, lookup_cve, run_coro_sync, search_cves
+from orion.services.poc_screenshots import capture_finding_screenshots
 
 router = APIRouter(prefix="/api/findings", tags=["findings"])
 STATUSES = ("open", "solved", "accepted", "false_positive")
@@ -63,6 +65,28 @@ def list_findings(target_id: str = "", severity: str = "", status: str = "", q: 
     return [finding_dict(f) for f in severity_sort(db.scalars(query.limit(limit)).all())]
 
 
+@router.get("/nvd/lookup")
+def nvd_cve_lookup(
+    cve_id: str = "",
+    q: str = "",
+    limit: int = Query(6, ge=1, le=12),
+    user: User = Depends(require_permission("findings:read")),
+):
+    """Live lookup against NIST NVD API v2.0, CISA KEV, and FIRST EPSS."""
+    cid = (cve_id or "").strip().upper()
+    kw = (q or "").strip()
+    if cid:
+        import re
+        if not re.match(r"^CVE-\d{4}-\d{4,7}$", cid):
+            raise HTTPException(422, "Invalid CVE identifier format (expected CVE-YYYY-NNNN).")
+        item = run_coro_sync(lookup_cve(cid))
+        return {"query": cid, "found": bool(item), "item": item, "items": [item] if item else []}
+    if kw:
+        items = run_coro_sync(search_cves(kw, limit=limit))
+        return {"query": kw, "found": len(items) > 0, "item": items[0] if items else None, "items": items}
+    raise HTTPException(422, "Provide either cve_id or q parameter.")
+
+
 @router.get("/{finding_id}")
 def get_finding(finding_id: str, user: User = Depends(require_permission("findings:read")),
                 db: Session = Depends(get_db)):
@@ -72,7 +96,26 @@ def get_finding(finding_id: str, user: User = Depends(require_permission("findin
     scans = db.execute(select(Scan.id, Scan.target, Scan.finished_at)
                        .join(FindingSighting, FindingSighting.scan_id == Scan.id)
                        .where(FindingSighting.finding_id == f.id).order_by(Scan.finished_at.desc())).all()
-    return {**finding_dict(f), "seen_in": [{"scan_id": s, "target": t, "finished_at": d} for s, t, d in scans]}
+    nvd_intel = run_coro_sync(get_intel_for_finding(f.cve, f.title, f.description))
+    return {
+        **finding_dict(f),
+        "nvd_intel": nvd_intel,
+        "seen_in": [{"scan_id": s, "target": t, "finished_at": d} for s, t, d in scans],
+    }
+
+
+@router.get("/{finding_id}/screenshots")
+def get_finding_screenshots(
+    finding_id: str,
+    user: User = Depends(require_permission("findings:read")),
+    db: Session = Depends(get_db),
+):
+    """Returns 3 visual Proof-of-Concept screenshots captured for this finding."""
+    f = db.get(Finding, finding_id)
+    if f is None or f.org_id != user.org_id:
+        raise HTTPException(404, "Finding not found.")
+    shots = run_coro_sync(capture_finding_screenshots(finding_dict(f)))
+    return {"finding_id": f.id, "screenshots": shots}
 
 
 @router.patch("/{finding_id}")

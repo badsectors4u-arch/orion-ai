@@ -90,6 +90,7 @@ export default function App() {
   const [newScan, setNewScan] = useState(false);
   const [focusScan, setFocusScan] = useState(null);
   const [activeScanId, setActiveScanId] = useState(null);
+  const [screenContext, setScreenContext] = useState(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showInstallModal, setShowInstallModal] = useState(parseInstallParam);
   const [pwaState, setPwaState] = useState(getPwaState);
@@ -141,6 +142,7 @@ export default function App() {
     setPage(nextPage);
     setDrawerOpen(false);
     setActiveScanId(null);
+    setScreenContext(null);
     const curRoot = window.location.hash.replace(/^#\/?/, "").split("/")[0];
     if (curRoot !== nextPage) {
       window.location.hash = "/" + nextPage;
@@ -151,6 +153,7 @@ export default function App() {
     session.set("");
     setUser(null);
     setActiveScanId(null);
+    setScreenContext(null);
     setPhase("login");
   }, []);
   useEffect(() => { session.onLost(logout); }, [logout]);
@@ -210,13 +213,15 @@ export default function App() {
     logout,
     activeScanId,
     setActiveScanId,
+    screenContext,
+    setScreenContext,
     can: (perm) => !!user && user.permissions.includes(perm),
     refresh: () => setTick((t) => t + 1),
     openNewScan: () => { setDrawerOpen(false); setNewScan(true); },
     openScan: (id) => { setDrawerOpen(false); setFocusScan(id); setActiveScanId(id); setPage("scans"); window.location.hash = `#/scans/${id}`; },
     openReport: (id) => { setDrawerOpen(false); setFocusScan(id); setActiveScanId(id); setPage("findings"); window.location.hash = `#/findings/${id}`; },
     go: navigate,
-  }), [user, theme, tick, logout, activeScanId, navigate]);
+  }), [user, theme, tick, logout, activeScanId, screenContext, navigate]);
 
   if (phase === "boot") return <><ConstellationBackground theme={theme} /><div className="auth"><Spinner /></div></>;
   if (phase === "login") {
@@ -488,7 +493,7 @@ export default function App() {
       {showInstallModal && (
         <InstallAppModal onClose={() => setShowInstallModal(false)} />
       )}
-      <AIAssistantWidget currentScanId={activeScanId} />
+      <AIAssistantWidget currentScanId={activeScanId} screenContext={screenContext} activePage={page} />
     </AppCtx.Provider>
   );
 }

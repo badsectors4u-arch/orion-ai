@@ -6,6 +6,8 @@ import { ErrorBox, Field, Floating, Spinner } from "../ui.jsx";
 import { errMsg, fmtDuration } from "../util.js";
 
 const STATEMENT = "I confirm that I am authorized to perform security testing on this target and that its owner permits it.";
+// Temporarily hidden for presentation demo; flip to true to re-enable authenticated target scans in UI.
+const ENABLE_TARGET_AUTH_UI = false;
 
 function Plan({ scan }) {
   return (
@@ -105,7 +107,7 @@ export default function NewScan({ onClose, onStarted }) {
   const back = stage === "input" ? () => setStage("type") : stage === "authorize" ? () => setStage("input") : stage === "review" ? () => setStage("input") : undefined;
 
   function validateTargetAuthInput() {
-    if (kind !== "web" || !requiresAuth) return "";
+    if (!ENABLE_TARGET_AUTH_UI || kind !== "web" || !requiresAuth) return "";
     const u = authUsername.trim();
     if (!u) return "Enter the target login username or email.";
     if (!authPassword) return "Enter the target login password.";
@@ -125,7 +127,7 @@ export default function NewScan({ onClose, onStarted }) {
     if (kind === "web" && mode === "advanced") {
       payload.duration_minutes = clampedMins;
     }
-    if (kind === "web" && requiresAuth) {
+    if (ENABLE_TARGET_AUTH_UI && kind === "web" && requiresAuth) {
       payload.requires_auth = true;
       payload.auth_username = authUsername.trim();
       payload.auth_password = authPassword;
@@ -338,7 +340,7 @@ export default function NewScan({ onClose, onStarted }) {
             </div>
           </div>
 
-          {kind === "web" && (
+          {ENABLE_TARGET_AUTH_UI && kind === "web" && (
             <div className="panel subtle" style={{ padding: 14, marginBottom: 14 }}>
               <div className="spread" style={{ marginBottom: 8 }}>
                 <span className="row" style={{ gap: 6, fontSize: 13, fontWeight: 600 }}>

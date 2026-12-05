@@ -1093,5 +1093,203 @@ def test_target_auth_encryption_validation_and_login(otp_env, monkeypatch):
     assert "Valid!Pass&123" not in masked and "alice@example.com" not in masked and sess.token not in masked
 
 
+def test_nvd_cve_kev_epss_enrichment_and_lookup_api(otp_env, monkeypatch):
+    from orion.models import Finding
+    from orion.services import nvd_service
+
+    nvd_service._CVE_CACHE.clear()
+    nvd_service._KEV_CACHE = (0.0, {})
+
+    def nvd_handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host or ""
+        if "services.nvd.nist.gov" in host:
+            return httpx.Response(200, json={
+                "vulnerabilities": [{
+                    "cve": {
+                        "id": "CVE-2021-44228",
+                        "published": "2021-12-10T10:15:09.143",
+                        "lastModified": "2024-02-01T12:00:00.000",
+                        "descriptions": [{"lang": "en", "value": "Apache Log4j2 JNDI features used in configuration allow RCE."}],
+                        "weaknesses": [{"description": [{"lang": "en", "value": "CWE-502"}]}],
+                        "references": [{"url": "https://logging.apache.org/log4j/2.x/security.html", "source": "security@apache.org", "tags": ["Vendor Advisory", "Patch"]}],
+                        "metrics": {
+                            "cvssMetricV31": [{
+                                "type": "Primary",
+                                "cvssData": {
+                                    "baseScore": 10.0,
+                                    "baseSeverity": "CRITICAL",
+                                    "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+                                },
+                            }]
+                        },
+                    }
+                }]
+            })
+        if "cisa.gov" in host:
+            return httpx.Response(200, json={
+                "vulnerabilities": [{
+                    "cveID": "CVE-2021-44228",
+                    "dueDate": "2021-12-24",
+                    "knownRansomwareCampaignUse": "Known",
+                    "requiredAction": "Apply updates per vendor instructions.",
+                }]
+            })
+        if "api.first.org" in host:
+            return httpx.Response(200, json={
+                "data": [{"cve": "CVE-2021-44228", "epss": "0.9756", "percentile": "0.9994"}]
+            })
+        return httpx.Response(404)
+
+    orig_async_client = httpx.AsyncClient
+    monkeypatch.setattr(nvd_service.httpx, "AsyncClient", lambda **kw: orig_async_client(transport=httpx.MockTransport(nvd_handler)))
+
+    # 1. Pipeline batch enrichment calibrates severity, CVSS score/vector, KEV & EPSS
+    raw = [VulnerabilityItem(
+        title="Log4Shell Remote Code Execution",
+        severity="medium",
+        service="http",
+        cve_id="CVE-2021-44228",
+        description="Detected Log4j JNDI callback.",
+    )]
+    enriched = asyncio.run(nvd_service.enrich_vulnerabilities(raw))
+    assert len(enriched) == 1
+    assert enriched[0].cvss_score == 10.0
+    assert enriched[0].severity == "critical"
+    assert "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H" in enriched[0].description
+    assert "ACTIVELY EXPLOITED IN THE WILD" in enriched[0].description
+    assert "97.56%" in enriched[0].description
+    assert any("logging.apache.org" in s for s in enriched[0].remediation_steps)
+
+    # 2. Live API lookup endpoint & validation
+    c, tok = otp_env["c"], otp_env["tok"]
+    bad = c.get("/api/findings/nvd/lookup?cve_id=not-a-cve", headers=_hdr(tok))
+    assert bad.status_code == 422
+
+    ok_res = c.get("/api/findings/nvd/lookup?cve_id=CVE-2021-44228", headers=_hdr(tok))
+    assert ok_res.status_code == 200, ok_res.text
+    body = ok_res.json()
+    assert body["found"] is True
+    assert body["item"]["cvss_score"] == 10.0
+    assert body["item"]["kev_listed"] is True
+    assert body["item"]["epss_score"] == 97.56
+
+    # 3. Finding detail attaches nvd_intel automatically
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter_by(email="admin@acme.test").first()
+        f = Finding(
+            org_id=user.org_id, fingerprint="fp-nvd-test-1", asset="api.example.com",
+            port=443, severity="critical", title="Log4j2 RCE", cve="CVE-2021-44228",
+            description="Detected CVE-2021-44228", tool="nuclei",
+        )
+        db.add(f)
+        db.commit()
+        fid = f.id
+    finally:
+        db.close()
+
+    detail = c.get(f"/api/findings/{fid}", headers=_hdr(tok))
+    assert detail.status_code == 200, detail.text
+    djson = detail.json()
+    assert djson["nvd_intel"]["cve_id"] == "CVE-2021-44228"
+    assert djson["nvd_intel"]["cvss_score"] == 10.0
+
+    # 4. CWE-only findings must NOT return a conflicting CVSS score that overrides Critical findings
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter_by(email="admin@acme.test").first()
+        f2 = Finding(
+            org_id=user.org_id, fingerprint="fp-cwe-override-1", asset="juice.test",
+            port=443, severity="critical", title="Exposed Sensitive Key: premium.key", cve="CWE-200",
+            description="### Threat Severity & CVSS v3.1 Scoring\n- **CVSS v3.1 Unified Base Score**: **9.1 (Critical)**",
+            tool="ffuf",
+        )
+        db.add(f2)
+        db.commit()
+        f2id = f2.id
+    finally:
+        db.close()
+
+    d2 = c.get(f"/api/findings/{f2id}", headers=_hdr(tok)).json()
+    assert d2["nvd_intel"]["cwe_id"] == "CWE-200"
+    assert d2["nvd_intel"]["cvss_score"] is None
+
+    # 5. FindingVerifier preserves CWE-209 HTTP 500 stack-trace disclosure
+    from orion.ai.finding_verifier import FindingVerifier
+    import orion.ai.finding_verifier as fv_mod
+
+    def stack_handler(request: httpx.Request) -> httpx.Response:
+        if "orion_bad_id" in request.url.path:
+            return httpx.Response(500, text="SQLITE_ERROR: near syntax error")
+        return httpx.Response(404)
+
+    monkeypatch.setattr(fv_mod.httpx, "AsyncClient", lambda **kw: orig_async_client(transport=httpx.MockTransport(stack_handler)))
+    st_vuln = VulnerabilityItem(
+        id="st-1", title="[AI-Hunter] Verbose Server Stack Trace & Path Disclosure on '/rest/products/search'",
+        severity="medium", service="http", cve_id="CWE-209",
+        description="**Full Target URL**: `https://target.example/rest/products/search/orion_bad_id_%27`",
+    )
+    verified_st, dropped_st = asyncio.run(
+        FindingVerifier(UniversalAIAdapter({"provider": "local_ollama"})).verify_findings(
+            [st_vuln],
+            SanitizedTarget(original="https://target.example", scheme="https", hostname="target.example", resolved_ip="93.184.216.34", url="https://target.example"),
+            ReconResult(),
+        )
+    )
+    assert dropped_st == 0 and len(verified_st) == 1
+
+
+def test_dns_retry_and_poc_screenshots_endpoint(otp_env, monkeypatch):
+    import socket
+    from orion.core import input_sanitizer
+    from orion.models import Finding
+
+    # 1. DNS resolver retries smoothly after transient timeout
+    calls = {"n": 0}
+
+    async def _run_dns():
+        loop = asyncio.get_running_loop()
+
+        async def fake_getaddrinfo(host, port, proto=0, **kw):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise asyncio.TimeoutError()
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+
+        monkeypatch.setattr(loop, "getaddrinfo", fake_getaddrinfo)
+        return await input_sanitizer._resolve("zero.webappsecurity.com")
+
+    ip = asyncio.run(_run_dns())
+    assert ip == "93.184.216.34" and calls["n"] == 2
+
+    # 2. Screenshots endpoint returns 3 vulnerability-specific visual PoC proofs
+    c, tok = otp_env["c"], otp_env["tok"]
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter_by(email="admin@acme.test").first()
+        f = Finding(
+            org_id=user.org_id, fingerprint="fp-poc-shots-1", asset="zero.webappsecurity.com",
+            port=80, severity="high", title="In-Band SQL Injection in 'uid'", cve="CWE-89",
+            description="**Full Target URL**: `http://zero.webappsecurity.com/bank/login.aspx?uid=1%27`",
+            evidence="Microsoft OLE DB Provider for SQL Server error returned on single quote.",
+            tool="sqlmap",
+        )
+        db.add(f)
+        db.commit()
+        fid = f.id
+    finally:
+        db.close()
+
+    res = c.get(f"/api/findings/{fid}/screenshots", headers=_hdr(tok))
+    assert res.status_code == 200, res.text
+    shots = res.json()["screenshots"]
+    assert len(shots) == 3
+    assert [s["id"] for s in shots] == ["shot-1", "shot-2", "shot-3"]
+    assert all(s["data_url"].startswith("data:image/") for s in shots)
+
+
+
+
+
 
 

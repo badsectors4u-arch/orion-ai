@@ -378,18 +378,18 @@ class FfufScanner(ToolInterface):
                             )
                         low_h = clean_href.lower()
                         if any(x in low_h for x in (".env", ".sql", ".kdbx", ".key", ".pem")):
-                            c_sev, c_cvss, c_lbl = "critical", 9.1, "Sensitive Key / Database / Backup Artifact"
+                            c_sev, c_cvss, c_lbl, c_cwe = "critical", 9.1, "Sensitive Key / Database / Backup Artifact", "CWE-522"
                         elif any(x in low_h for x in (".bak", ".log", ".pub")):
-                            c_sev, c_cvss, c_lbl = "high", 7.5, "Backup / Log / Key Disclosure"
+                            c_sev, c_cvss, c_lbl, c_cwe = "high", 7.5, "Backup / Log / Key Disclosure", "CWE-538"
                         else:
-                            c_sev, c_cvss, c_lbl = "medium", 5.8, "Internal File Exposure"
+                            c_sev, c_cvss, c_lbl, c_cwe = "medium", 5.8, "Internal File Exposure", "CWE-552"
                         vulns.append(
                             self.make_vuln(
                                 title=f"Exposed {c_lbl}: {fname}",
                                 severity=c_sev,
                                 service="http",
                                 port=target.effective_port,
-                                cve_id="CWE-538" if ".bak" in low_h else "CWE-200",
+                                cve_id=c_cwe,
                                 cvss_score=c_cvss,
                                 description=(
                                     f"Open directory listing at `{dir_url}` exposed sensitive file `{actual_url}` "
