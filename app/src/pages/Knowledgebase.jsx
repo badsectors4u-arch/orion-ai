@@ -14,6 +14,29 @@ export function Knowledgebase() {
   const [details, setDetails] = useState({});
   const [detailLoading, setDetailLoading] = useState({});
   const [detailErr, setDetailErr] = useState({});
+  const [nvdQuery, setNvdQuery] = useState("");
+  const [nvdBusy, setNvdBusy] = useState(false);
+  const [nvdErr, setNvdErr] = useState("");
+  const [nvdItems, setNvdItems] = useState(null);
+
+  const runNvdLookup = async (e) => {
+    e && e.preventDefault();
+    const q = nvdQuery.trim();
+    if (!q) return;
+    setNvdBusy(true);
+    setNvdErr("");
+    try {
+      const isCve = /^CVE-\d{4}-\d{4,7}$/i.test(q);
+      const param = isCve ? `cve_id=${encodeURIComponent(q.toUpperCase())}` : `q=${encodeURIComponent(q)}`;
+      const res = await api.get(`/findings/nvd/lookup?${param}`);
+      setNvdItems(res.items || []);
+    } catch (err2) {
+      setNvdErr(errMsg(err2));
+      setNvdItems([]);
+    } finally {
+      setNvdBusy(false);
+    }
+  };
 
   const load = useCallback(() => {
     const p = new URLSearchParams();
@@ -59,6 +82,77 @@ export function Knowledgebase() {
         title="OWASP Security Knowledgebase"
         sub="Developer reference for vulnerability classes, insecure patterns, and hardened code fixes."
       />
+
+      <div className="panel subtle">
+        <div className="spread" style={{ marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+          <div>
+            <b className="row" style={{ gap: 6, fontSize: 14 }}>
+              <Icon name="shield" size={15} style={{ color: "var(--accent2)" }} />
+              Live NIST NVD, CISA KEV &amp; EPSS Vulnerability Lookup
+            </b>
+            <div className="muted" style={{ fontSize: 12 }}>
+              Query real-time CVSS scores, CVSS vectors, active exploitation status, and vendor patch links from NVD v2.0.
+            </div>
+          </div>
+          <span className="pill info">NVD v2.0 · CISA KEV · EPSS</span>
+        </div>
+        <form onSubmit={runNvdLookup} className="row" style={{ gap: 8 }}>
+          <input
+            className="input"
+            style={{ flex: 1 }}
+            value={nvdQuery}
+            onChange={(e) => setNvdQuery(e.target.value)}
+            placeholder="Enter CVE ID (e.g. CVE-2023-34362) or technology (e.g. Apache 2.4.49)"
+            aria-label="Search NIST NVD CVE database"
+          />
+          <button type="submit" className="btn primary" disabled={nvdBusy || !nvdQuery.trim()}>
+            {nvdBusy ? <Spinner inline /> : <Icon name="search" size={14} />}
+            Lookup NVD
+          </button>
+          {nvdItems !== null && (
+            <button type="button" className="btn ghost" onClick={() => { setNvdItems(null); setNvdErr(""); setNvdQuery(""); }}>
+              Clear
+            </button>
+          )}
+        </form>
+        <ErrorBox error={nvdErr} />
+        {Array.isArray(nvdItems) && (
+          nvdItems.length === 0 ? (
+            <div className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>No matching CVE records returned from NIST NVD.</div>
+          ) : (
+            <div className="stack-sm" style={{ marginTop: 12 }}>
+              {nvdItems.map((item) => (
+                <div key={item.cve_id} className="panel well">
+                  <div className="spread" style={{ marginBottom: 6, flexWrap: "wrap", gap: 6 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <b className="mono" style={{ color: "var(--accent2)" }}>{item.cve_id}</b>
+                      <SevPill severity={item.severity || "medium"} />
+                      {item.cvss_score != null && (
+                        <span className="pill warn mono">CVSS {Number(item.cvss_score).toFixed(1)}</span>
+                      )}
+                      {item.kev_listed && (
+                        <span className="pill critical">CISA KEV Exploited</span>
+                      )}
+                      {item.epss_score != null && (
+                        <span className="pill info mono">EPSS {item.epss_score}%</span>
+                      )}
+                    </div>
+                    {item.nvd_url && (
+                      <a href={item.nvd_url} target="_blank" rel="noreferrer" className="btn small ghost">
+                        <Icon name="external" size={12} /> NVD Advisory
+                      </a>
+                    )}
+                  </div>
+                  {item.cvss_vector && (
+                    <div className="mono faint" style={{ fontSize: 11.5, marginBottom: 4 }}>{item.cvss_vector}</div>
+                  )}
+                  <p className="body-secondary" style={{ margin: 0, fontSize: 12.5 }}>{item.description}</p>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+      </div>
 
       <div className="panel">
         <div className="row" style={{ gap: 12, marginBottom: 14 }}>

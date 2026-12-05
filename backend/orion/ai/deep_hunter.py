@@ -171,7 +171,7 @@ class AIDeepHunter:
                 + discovery.archived_urls
             )
         )
-        candidate_urls = [u for u in candidate_urls if self._is_in_scope(u, base_domain)]
+        candidate_urls = [u for u in candidate_urls if self._is_in_scope(u, base_domain) and "/socket.io" not in u.lower()]
         candidate_urls.sort(
             key=lambda u: (
                 0 if ("?" in u and any(k in u.lower() for k in ("/search", "?q=", "security-question", "?email=", "redirect", "/login"))) else (

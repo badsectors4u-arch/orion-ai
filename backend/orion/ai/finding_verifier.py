@@ -203,10 +203,22 @@ class FindingVerifier:
             except Exception:
                 return True, False
 
+        # 3b. Active Re-Test: Server Stack Trace & Path Disclosure (HTTP 500+ confirms leak)
+        if cwe == "CWE-209" or "stack trace" in t_low:
+            if probe_url:
+                try:
+                    sr = await client.get(probe_url)
+                    if sr.status_code >= 500:
+                        return True, True
+                    return False, False
+                except Exception:
+                    return True, False
+            return True, False
+
         # 4. Active Re-Test: Exposed Sensitive Files / Paths / Diagnostics (Ffuf / Nuclei / DeepHunter)
         is_exposure = (
-            cwe in ("CWE-200", "CWE-538", "CWE-548")
-            or any(k in t_low for k in ("exposed ", "disclosure", "secrets file", "dump", ".env", ".git", "web.config", "phpinfo", "actuator", "phpmyadmin", "support/logs", "trace.axd"))
+            cwe in ("CWE-522", "CWE-538", "CWE-548", "CWE-552")
+            or any(k in t_low for k in ("exposed ", "secrets file", "dump.sql", "backup.sql", ".env", ".git", "web.config", "phpinfo", "actuator", "phpmyadmin", "support/logs", "trace.axd"))
         )
         if is_exposure and probe_url and "jwt payload" not in t_low and "security policy" not in t_low and "robots.txt" not in t_low:
             try:
