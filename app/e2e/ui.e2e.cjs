@@ -125,25 +125,12 @@ const ok = (name, cond, extra = "") => {
   );
 
   await dialog().getByRole("button", { name: /Web & AI Pipeline/ }).click();
-  await dialog().getByText(/Does this site require authentication\?/).waitFor();
-  await dialog().getByRole("button", { name: /Yes · Login Required/ }).click();
-  await dialog().getByLabel("Target Username or Email").waitFor();
-  await dialog().getByLabel("Target Username or Email").fill("qa@example.com");
-  await dialog().getByLabel("Target Password").fill("SafePass!123");
-  await dialog().getByLabel("Login Path (optional)").fill("/login");
-  ok("target authentication reveals credential inputs with non-LLM safeguard note",
-    (await dialog().getByLabel("Target Password").getAttribute("type")) === "password" &&
-    await vis(dialog().getByText(/never exposed to LLM prompts or code execution/))
+  await dialog().getByLabel("Website URL or hostname").waitFor();
+  ok("target authentication inputs hidden cleanly from New Scan UI",
+    (await dialog().getByText(/Does this site require authentication\?/).count()) === 0
   );
-  await dialog().getByLabel("Website URL or hostname").fill("https://example.com");
-  await dialog().getByRole("button", { name: /Check target and prepare plan/ }).click();
-  await dialog().getByText(/Authenticated target login configured/).waitFor();
-  ok("authenticated scan plan shows masked credential notice cleanly",
-    await vis(dialog().getByText(/Authenticated target login configured/))
-  );
-  await dialog().getByRole("button", { name: "Cancel" }).click();
+  await dialog().getByRole("button", { name: "Back" }).click();
 
-  await page.getByRole("button", { name: "New scan" }).click();
   await dialog().getByRole("button", { name: /Advanced Deep Audit/ }).click();
   await dialog().getByLabel(/Advanced scan duration in minutes/).waitFor();
   await dialog().getByRole("button", { name: /20m/ }).click();
@@ -246,9 +233,16 @@ const ok = (name, cond, extra = "") => {
   );
   await page.locator(".cvss-chip").nth(2).click();
   await shot("09a-finding-analysis");
+  ok("ghost copilot reacts with scared mood on critical finding dossier",
+    (await page.locator('button[aria-label="Open AI Security Copilot"]').getAttribute("data-mood")) === "scared"
+  );
   await page.getByRole("tab", { name: /Proof of Concept/ }).click();
   await page.getByRole("button", { name: "Captured Evidence" }).click();
   ok("PoC HTTP evidence visible cleanly", await vis(page.locator("pre.workbench-body")));
+  await page.getByRole("button", { name: "cURL & Python PoC" }).click();
+  ok("PoC replay scripts tab renders tailored cURL and Python", (await page.locator("pre.workbench-body").count()) === 2);
+  await page.getByRole("button", { name: "Screenshots (3)" }).click();
+  ok("PoC screenshots tab displays 3 visual proof captures", await rowsAre(page.locator('button img[alt*="1."], button img[alt*="2."], button img[alt*="3."], img[alt*="Live Target"], img[alt*="HTTP Request"], img[alt*="Server Response"]'), 3));
   await shot("09b-finding-poc");
   await page.getByRole("tab", { name: /Remediation & Code/ }).click();
   ok("remediation code comparison visible", await vis(page.locator(".code-diff-grid")));
@@ -285,8 +279,15 @@ const ok = (name, cond, extra = "") => {
   ok("breach intelligence loads verdict", await vis(page.getByText(/Exposed credentials detected/)));
   await shot("11-threat-intel");
 
-  // ---- 8. OWASP Knowledgebase ----
+  // ---- 8. OWASP Knowledgebase & Live NVD Lookup ----
   await page.getByRole("button", { name: "OWASP Knowledgebase", exact: true }).click();
+  await page.getByLabel("Search NIST NVD CVE database").fill("CVE-2021-44228");
+  await page.getByRole("button", { name: /Lookup NVD/ }).click();
+  ok("live NVD lookup renders CVSS score, vector, CISA KEV & EPSS",
+    await vis(page.getByText("CVSS 10.0")) &&
+    await vis(page.getByText("CISA KEV Exploited")) &&
+    await vis(page.getByText("EPSS 97.6%"))
+  );
   await page.getByRole("button", { name: /SQL Injection Prevention/ }).waitFor();
   await page.getByRole("button", { name: /SQL Injection Prevention/ }).click();
   ok("knowledgebase expands and loads detail code comparison",
@@ -350,11 +351,37 @@ const ok = (name, cond, extra = "") => {
   await page.getByRole("button", { name: "Settings & AI Config", exact: true }).click();
   await page.getByRole("button", { name: /Dark mode/ }).click();
 
-  // ---- 12. AI Security Copilot Widget (Interactive Ghost) ----
+  // ---- 12. AI Security Copilot Widget (Interactive Ghost Mood + Roaming Screen Scanner) ----
   ok("ghost copilot mascot button renders", await vis(page.locator('button[aria-label="Open AI Security Copilot"] svg.ghost-svg')));
   await page.getByRole("button", { name: "Open AI Security Copilot" }).click();
+  ok("Analyze Screen button is disabled outside Scan Reports & Findings",
+    await page.getByRole("button", { name: /Analyze Screen \(Reports \/ Vulns Only\)/ }).isDisabled()
+  );
   await page.getByText(/What is the highest priority vulnerability/).click();
   ok("AI copilot responds with English remediation advice", await vis(page.getByText(/Prioritize remediating the Exposed/)));
+  await page.getByRole("button", { name: "Close AI Copilot" }).click();
+
+  await page.getByRole("button", { name: "Scan Reports", exact: true }).click();
+  await page.locator(".report-card .report-title-btn").first().click();
+  await page.getByRole("tab", { name: /Overview & Synthesis/ }).waitFor();
+  ok("ghost copilot displays stressed/scared state inside high-risk scan report",
+    (await page.locator('button[aria-label="Open AI Security Copilot"]').getAttribute("data-mood")) === "scared"
+  );
+  await page.getByRole("button", { name: "Open AI Security Copilot" }).click();
+  await page.getByRole("button", { name: /Analyze Scan Report Screen/ }).click();
+  ok("ghost copilot roams screen with magnifying glass overlay",
+    await vis(page.locator('[data-testid="ghost-roaming-overlay"]'))
+  );
+  await page.getByRole("region", { name: "AI Security Copilot" }).waitFor({ state: "visible", timeout: 9000 });
+  ok("ghost copilot finishes roaming scan and posts analysis",
+    await vis(page.getByText(/Analyze screen:/))
+  );
+  ok("AI copilot chat messages wrap cleanly with zero horizontal overflow",
+    await page.evaluate(() => {
+      const el = document.querySelector(".ai-chat-messages");
+      return Boolean(el && el.scrollWidth <= el.clientWidth + 2);
+    })
+  );
   await page.getByRole("button", { name: "Close AI Copilot" }).click();
 
   // ---- 13. SuperAdmin Login: Users + Platform & Members ----

@@ -585,6 +585,41 @@ const server = http.createServer((req, res) => {
       if (q) r = r.filter((f) => (f.title + f.asset).toLowerCase().includes(q.toLowerCase()));
       return send(res, 200, r);
     }
+    if (m === "GET" && a === "/findings/nvd/lookup") {
+      const cveId = (url.searchParams.get("cve_id") || url.searchParams.get("q") || "CVE-2021-44228").toUpperCase();
+      const item = {
+        cve_id: cveId.startsWith("CVE-") ? cveId : "CVE-2021-44228",
+        source: "NIST NVD v2.0",
+        nvd_url: "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
+        cvss_score: 10.0,
+        cvss_vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        cvss_version: "3.1",
+        severity: "critical",
+        description: "Apache Log4j2 JNDI lookup remote code execution vulnerability.",
+        cwe_ids: ["CWE-502"],
+        kev_listed: true,
+        epss_score: 97.6,
+        epss_percentile: 99.9,
+        references: [{ url: "https://logging.apache.org/log4j/2.x/security.html", source: "Apache", tags: ["Vendor Advisory"] }],
+      };
+      return send(res, 200, { query: cveId, found: true, item, items: [item] });
+    }
+    if (m === "GET" && /^\/findings\/[^/]+\/screenshots$/.test(a)) {
+      const fid = a.split("/")[2];
+      const svgShot = (label, color) =>
+        "data:image/svg+xml;base64," +
+        Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#0B1120"/><text x="28" y="60" fill="${color}" font-family="monospace" font-size="18">${label} (${fid})</text></svg>`
+        ).toString("base64");
+      return send(res, 200, {
+        finding_id: fid,
+        screenshots: [
+          { id: "shot-1", title: "1. Live Target Browser View", caption: "Live target endpoint capture", data_url: svgShot("Live Target Capture", "#5FA8FF") },
+          { id: "shot-2", title: "2. Full HTTP Request & Payload Injection", caption: "Exact raw HTTP request", data_url: svgShot("HTTP Request Trace", "#F97316") },
+          { id: "shot-3", title: "3. Server Response & Verification Proof", caption: "Verified response proof", data_url: svgShot("Response Confirmation", "#3DD68C") },
+        ],
+      });
+    }
     if (m === "GET" && /^\/findings\/[^/]+$/.test(a)) {
       const f = findings.find((x) => x.id === a.split("/")[2]);
       return f

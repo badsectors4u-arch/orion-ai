@@ -16,6 +16,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 from orion.ai.universal_ai_adapter import UniversalAIAdapter
+from orion.services.nvd_service import enrich_vulnerabilities, get_cwe_baseline
 from orion.core.schemas import (
     AIAnalysis,
     AttackChain,
@@ -94,7 +95,10 @@ class GhostAnalyst:
         # 1. Smart Deduplication
         deduped = self._deduplicate_vulns(vulnerabilities)
 
-        # 2. Enrich all findings with advanced Location, Payload, Mechanics, and CVSS metadata
+        # 2. Enrich CVE/CWE findings with NIST NVD CVSS, CISA KEV & EPSS intelligence
+        deduped = await enrich_vulnerabilities(deduped)
+
+        # 3. Enrich all findings with advanced Location, Payload, Mechanics, and CVSS metadata
         enriched = [self._enrich_finding(v, target_url) for v in deduped]
 
         # 3. Attack Chains synthesis
@@ -163,11 +167,16 @@ class GhostAnalyst:
         # Check if description already contains structured sections
         if "Vulnerability Location" not in v.description:
             port_label = str(v.port) if v.port is not None else "80/443"
-            cvss_vec = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" if sev == "critical" else (
-                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N" if sev == "high" else (
-                    "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N" if sev == "medium" else "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+            cwe_base = get_cwe_baseline(cwe)
+            cvss_vec = (cwe_base or {}).get("cvss_vector") or (
+                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" if sev == "critical" else (
+                    "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N" if sev == "high" else (
+                        "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N" if sev == "medium" else "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+                    )
                 )
             )
+            if v.cvss_score is None and cwe_base:
+                score = cwe_base["cvss_score"]
 
             # Extract concrete URL, path, method, parameter, and payload from scanner output
             url_m = re.search(r"https?://[^\s`\"'<>),]+", v.description)
