@@ -1,0 +1,45 @@
+severity,status,asset,port,title,tool,cve,evidence,remediation
+critical,open,demo.testfire.net:443,443,Expired SSL Certificate,https,CWE-200,"'- **Tested Payload / Indicator**: `GET /`
+- **Verification Vector**: Confirmed Non-SPA HTTP Differential Probe
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`",Renew the SSL certificate immediately.
+critical,open,demo.testfire.net:443,443,Critical SQL Injection Authentication Bypass at 'https://demo.testfire.net/doLogin',https,CWE-89,"'- **Tested Payload / Indicator**: `Injected SQL payload on /doLogin`
+- **Verification Vector**: Active SQL Error, Boolean Differential & Auth-Bypass Probe
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`","Use parameterized queries for authentication credentials validation.
+Never concatenate raw user credentials into SQL statements."
+high,open,demo.testfire.net:443,443,[AI-Hunter] Reflected Cross-Site Scripting (XSS) in 'content',https,CWE-79,"'- **Tested Payload**: `'""><orion_probe_25f4c9>`
+- **Verification Technique**: Unencoded reflection of HTML tag breakout canary in response body
+- **CVSS v3.1 Vector**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N`","Apply context-aware output encoding (HTML Entity Encoding, Attribute Encoding) before rendering user input in responses.
+Enforce a Content-Security-Policy (CSP) that restricts script sources and disallows 'unsafe-inline'.
+Set the 'HttpOnly' flag on sensitive session cookies."
+high,open,demo.testfire.net:443,443,Missing Security Header: content-security-policy,https,CWE-693,"'- **Tested Payload / Indicator**: `Missing HTTP Header: Content-Security-Policy (CSP)`
+- **Verification Vector**: Passive HTTP Response Header Audit
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N`",Implement a strict Content-Security-Policy to mitigate XSS and data injection attacks.
+high,open,demo.testfire.net:443,443,Cross-Site Scripting (XSS) in 'name' (POST),http,CWE-79,"'- **Tested Payload / Indicator**: `Unencoded HTML/Script Markup Reflection / DOM Sink`
+- **Verification Vector**: Active HTML/SVG Reflection & JS Bundle Sanitizer Audit
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N`","Apply HTML entity encoding and server-side DOM sanitization (e.g. sanitize-html / DOMPurify).
+Set Content-Security-Policy: default-src 'self'."
+medium,open,demo.testfire.net:443,443,Administrative Banking Interface Exposed,http,CWE-200,"'- **Tested Payload / Indicator**: `POST /bank/login.aspx`
+- **Verification Vector**: Confirmed Non-SPA HTTP Differential Probe
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N`",Implement multi-factor authentication (MFA) and perimeter firewall controls.
+medium,open,demo.testfire.net:443,443,Missing Security Header: x-frame-options,https,CWE-1021,"'- **Tested Payload / Indicator**: `Missing HTTP Header: X-Frame-Options`
+- **Verification Vector**: Clickjacking Frame Protection Audit
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N`",Set 'X-Frame-Options: DENY' or 'SAMEORIGIN'.
+medium,open,demo.testfire.net:443,443,Exposed Administrative Management Interface,http,CWE-200,"'- **Tested Payload / Indicator**: `POST /admin/login.jsp`
+- **Verification Vector**: Confirmed Non-SPA HTTP Differential Probe
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N`",Place administrative interfaces behind VPN or restrict access via IP whitelisting.
+medium,open,demo.testfire.net:443,443,Missing Security Header: strict-transport-security,https,CWE-319,"'- **Tested Payload / Indicator**: `Missing HTTP Header: Strict-Transport-Security (HSTS)`
+- **Verification Vector**: TLS Transport Policy Header Audit
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N`",Add 'Strict-Transport-Security: max-age=31536000; includeSubDomains' to all HTTPS responses.
+medium,open,demo.testfire.net:443,443,[AI-Hunter] XML External Entity (XXE) / Unsafe XML Parser on '/b2b/v2/orders',https,CWE-611,"'- **Tested Payload**: `<?xml version=""1.0"" encoding=""UTF-8""?><!DOCTYPE foo [<!ENTITY xxe ""orion_xxe_canary_91"">]><order><customer>&xxe;</customer></order>`
+- **Verification Technique**: XML parser evaluated entity/DOCTYPE payload (HTTP 404)
+- **CVSS v3.1 Vector**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N`","Disable DTD processing and external entity resolution in all XML parser libraries.
+Prefer safe JSON APIs over XML parsing whenever possible."
+low,open,demo.testfire.net:443,443,Missing Security Header: referrer-policy,https,CWE-200,"'- **Tested Payload / Indicator**: `Missing HTTP Header: Referrer-Policy`
+- **Verification Vector**: Browser Referrer Leakage Audit
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N`",Set 'Referrer-Policy: strict-origin-when-cross-origin'.
+low,open,demo.testfire.net:443,443,Missing Security Header: x-content-type-options,https,CWE-693,"'- **Tested Payload / Indicator**: `GET /`
+- **Verification Vector**: Confirmed Non-SPA HTTP Differential Probe
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N`",Set 'X-Content-Type-Options: nosniff' to prevent MIME-sniffing attacks.
+info,open,demo.testfire.net:443,443,Web Server Version Disclosure: Apache-Coyote/1.1,http,CWE-200,"'- **Tested Payload / Indicator**: `Server / Technology Banner: 'Web server version banner exposed: 'Apache-Coyote/1.1'.'`
+- **Verification Vector**: HTTP Response Banner Fingerprinting
+- **CVSS v3.1 Vector String**: `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N`",Configure web server to suppress banner tokens.

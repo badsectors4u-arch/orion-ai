@@ -1,0 +1,118 @@
+{
+  "benchmark_metadata": {
+    "platform": "Orion Autonomous Security Platform",
+    "platform_url": "https://orion1.me/app/",
+    "evaluator": "Member 5 — QA Lead & Security Auditor",
+    "evaluation_date": "2026-12-02",
+    "primary_spa_target": "https://ginandjuice.shop",
+    "legacy_baseline_target": "https://demo.testfire.net",
+    "target_selection_note": "Public Heroku demo of OWASP Juice Shop (juice-shop.herokuapp.com) was sleeping/unavailable during the live execution window; PortSwigger Gin & Juice Shop (official modern JS/API SPA benchmark target #2) was executed alongside Altoro Mutual (demo.testfire.net)."
+  },
+  "scan_runs": [
+    {
+      "scan_id": "3c47fa87",
+      "target": "https://demo.testfire.net",
+      "target_type": "Legacy Banking Web Application",
+      "mode": "Standard Web & AI",
+      "credits_spent": 10,
+      "risk_score": 92.3,
+      "risk_level": "CRITICAL RISK",
+      "findings_count_pdf": 14,
+      "findings_count_csv_ui": 13,
+      "export_parity_discrepancy": "PDF includes #4 Cross-Site Scripting (XSS) in 'query' (GET) at /search.jsp; CSV and UI omit it.",
+      "severity_breakdown_pdf": {
+        "critical": 2,
+        "high": 4,
+        "medium": 5,
+        "low": 2,
+        "info": 1
+      },
+      "verified_true_positives": 13,
+      "false_positives": 1,
+      "false_positive_details": [
+        "[AI-Hunter] XML External Entity (XXE) on '/b2b/v2/orders' triggered on HTTP 404 response"
+      ],
+      "precision_percent": 92.86,
+      "csv_formula_injection_sanitized": "13/13"
+    },
+    {
+      "scan_id": "7186b3bb",
+      "target": "https://ginandjuice.shop",
+      "target_type": "Modern JavaScript / API SPA",
+      "mode": "Standard Web & AI",
+      "credits_spent": 10,
+      "posture_score": 81,
+      "risk_score": 55.0,
+      "risk_level": "ELEVATED RISK",
+      "findings_count_pdf": 6,
+      "findings_count_csv_ui": 6,
+      "severity_breakdown_pdf": {
+        "critical": 0,
+        "high": 1,
+        "medium": 3,
+        "low": 2,
+        "info": 0
+      },
+      "verified_true_positives": 5,
+      "false_positives": 1,
+      "false_positive_details": [
+        "[AI-Hunter] XML External Entity (XXE) on '/b2b/v2/orders' triggered on HTTP 404 response"
+      ],
+      "precision_percent": 83.33,
+      "csv_formula_injection_sanitized": "6/6"
+    },
+    {
+      "scan_id": "01d9ce8a",
+      "target": "https://ginandjuice.shop",
+      "target_type": "Modern JavaScript / API SPA",
+      "mode": "Advanced Deep Audit (20m)",
+      "duration_minutes": 20,
+      "credits_spent": 64,
+      "billing_formula_verified": "4 + (3 * 20) = 64 credits",
+      "posture_score": 67,
+      "risk_score": 61.7,
+      "risk_level": "ELEVATED RISK",
+      "findings_count_pdf": 9,
+      "findings_count_csv_ui": 9,
+      "severity_breakdown_pdf": {
+        "critical": 0,
+        "high": 2,
+        "medium": 5,
+        "low": 2,
+        "info": 0
+      },
+      "verified_true_positives": 6,
+      "false_positives_or_unverified": 3,
+      "false_positive_details": [
+        "[AI-Hunter] XML External Entity (XXE) on '/b2b/v2/orders' triggered on HTTP 404 response",
+        "[AI-Hunter] Unauthenticated Cart Access on '/catalog/cart' (normal guest e-commerce behavior returning HTTP 200)",
+        "[AI-Hunter] Open Redirect on '/login' verified via body text match rather than HTTP 301/302 Location header"
+      ],
+      "precision_percent": 66.67,
+      "csv_formula_injection_sanitized": "9/9"
+    }
+  ],
+  "deep_audit_comparative_analysis": {
+    "baseline_scan_id": "7186b3bb",
+    "comparison_scan_id": "01d9ce8a",
+    "findings_uplift_percent": 50.0,
+    "scan_diff_engine_output": {
+      "score_improvement": "-50%",
+      "resolved": 0,
+      "new_regressions": 3,
+      "persistent": 6,
+      "newly_discovered_findings": [
+        "[AI-Hunter] Reflected XSS in Catalog Search (High, CWE-79, CVSS 7.1, /catalog?searchTerm=)",
+        "[AI-Hunter] Open Redirect via Login Redirect Parameter (Medium, CWE-601, CVSS 6.1, /login)",
+        "[AI-Hunter] Unauthenticated Cart Access (Medium, CWE-284, CVSS 5.3, /catalog/cart)"
+      ]
+    }
+  },
+  "aggregate_qa_metrics": {
+    "total_exported_csv_rows_audited": 28,
+    "csv_rows_properly_escaped": 28,
+    "csv_sanitization_pass_rate_percent": 100.0,
+    "credit_deduction_accuracy_percent": 100.0,
+    "ssrf_and_command_injection_block_rate_percent": 100.0
+  }
+}

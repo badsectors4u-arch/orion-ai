@@ -281,7 +281,7 @@ const ENGINE_PHASE_MAP = [
 
 /* ---------- Scan Detail (Multi-Tab Core View) ---------- */
 export function ScanDetail({ id, onOpenFinding, onDeleted }) {
-  const { user, can, refresh } = useApp();
+  const { user, can, refresh, setScreenContext } = useApp();
   const [scan, setScan] = useState(null);
   const [findings, setFindings] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
@@ -303,6 +303,24 @@ export function ScanDetail({ id, onOpenFinding, onDeleted }) {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!scan || !DONE.includes(scan.status)) return undefined;
+    setScreenContext?.({
+      kind: "scan_report",
+      scanId: scan.id,
+      target: scan.target,
+      name: scan.name,
+      score: scan.score,
+      riskScore: scan.risk_score,
+      counts: scan.finding_counts || {},
+      findings: Array.isArray(findings) ? findings.slice(0, 12) : [],
+      attackChains: scan.attack_chains || [],
+      aiAnalysis: scan.ai_analysis || null,
+      toolsUsed: scan.tools_used || scan.raw_results?.tools_used || [],
+    });
+    return () => setScreenContext?.(null);
+  }, [scan, findings, setScreenContext]);
 
   const status = scan && scan.status;
   useEffect(() => {

@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { ScoreRing } from "../charts.jsx";
 import { useApp } from "../context.jsx";
 import { Icon } from "../icons.jsx";
-import { ErrorBox, Progress, SevPill, Spinner, StatusPill } from "../ui.jsx";
+import { ErrorBox, Floating, Progress, SevPill, Spinner, StatusPill } from "../ui.jsx";
 import { ago, errMsg, fmtDate } from "../util.js";
 import { CopyButton, CvssPill } from "./shared.jsx";
 
@@ -530,7 +530,7 @@ function classifyFindingProfile(f, parsed, endpointPath) {
 }
 
 export function FindingDetail({ id }) {
-  const { can, refresh } = useApp();
+  const { can, refresh, setScreenContext } = useApp();
   const [f, setF] = useState(null);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
@@ -539,6 +539,10 @@ export function FindingDetail({ id }) {
   const [activeTab, setActiveTab] = useState("analysis");
   const [pocFormat, setPocFormat] = useState("request");
   const [selectedMetricIdx, setSelectedMetricIdx] = useState(0);
+  const [shots, setShots] = useState(null);
+  const [shotsLoading, setShotsLoading] = useState(false);
+  const [shotsErr, setShotsErr] = useState("");
+  const [zoomShot, setZoomShot] = useState(null);
 
   const load = useCallback(() => api.get(`/findings/${id}`).then(setF).catch((e) => setErr(errMsg(e))), [id]);
 
@@ -549,8 +553,22 @@ export function FindingDetail({ id }) {
     setNote("");
     setErr("");
     setSelectedMetricIdx(0);
+    setShots(null);
+    setShotsErr("");
+    setZoomShot(null);
     load();
   }, [id, load]);
+
+  useEffect(() => {
+    if (activeTab === "poc" && pocFormat === "screenshots" && shots === null && !shotsLoading) {
+      setShotsLoading(true);
+      setShotsErr("");
+      api.get(`/findings/${id}/screenshots`)
+        .then((res) => setShots(Array.isArray(res?.screenshots) ? res.screenshots : []))
+        .catch((e) => { setShotsErr(errMsg(e)); setShots([]); })
+        .finally(() => setShotsLoading(false));
+    }
+  }, [activeTab, pocFormat, shots, shotsLoading, id]);
 
   async function setStatus(status) {
     setBusy(true);
@@ -577,8 +595,11 @@ export function FindingDetail({ id }) {
     const isCrit = f.severity === "critical";
     const isHigh = f.severity === "high";
 
-    const score = Number(f.cvss_score ?? parsed.parsedScore ?? (isCrit ? 9.8 : isHigh ? 8.2 : f.severity === "medium" ? 5.5 : 3.7));
+    const nvd = f.nvd_intel || null;
+    const hasAuthoritativeCve = Boolean(nvd?.cve_id);
+    const score = Number((hasAuthoritativeCve ? nvd?.cvss_score : null) ?? parsed.parsedScore ?? f.cvss_score ?? (isCrit ? 9.8 : isHigh ? 8.2 : f.severity === "medium" ? 5.5 : 3.7));
     const vectorString =
+      (hasAuthoritativeCve ? nvd?.cvss_vector : "") ||
       parsed.vectorString ||
       (isCrit
         ? "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
@@ -637,26 +658,94 @@ export function FindingDetail({ id }) {
     const slaWindow =
       isCrit ? "24 Hours (Immediate)" : isHigh ? "7 Days (Priority)" : f.severity === "medium" ? "30 Days (Standard)" : "90 Days (Scheduled)";
 
-    const method = parsed.httpMethod || "GET";
+    const method = parsed.httpMethod || (tLower.includes("xxe") ? "POST" : "GET");
     const payloadStr = parsed.payloadTested || reqPath;
-    const isJsonPost = method === "POST" && (payloadStr.trim().startsWith("{") || payloadStr.trim().startsWith("<"));
+    const isXmlBody = method === "POST" && (payloadStr.trim().startsWith("<") || tLower.includes("xxe"));
+    const isJsonPost = method === "POST" && (payloadStr.trim().startsWith("{") || isXmlBody);
 
-    const rawHttpRequest = isJsonPost
-      ? `${method} ${reqPath} HTTP/1.1\nHost: ${assetHost}\nUser-Agent: Orion-Security-Scanner\nContent-Type: ${payloadStr.trim().startsWith("<") ? "application/xml" : "application/json"}\nContent-Length: ${payloadStr.length}\n\n${payloadStr}`
-      : `${method} ${reqPath} HTTP/1.1\nHost: ${assetHost}\nUser-Agent: Orion-Security-Scanner\nAccept: application/json, text/html, */*\nConnection: close`;
+    let fullPathWithQuery = reqPath;
+    try {
+      const uObj = new URL(fullTargetUrl);
+      fullPathWithQuery = (uObj.pathname || "/") + (uObj.search || "");
+    } catch {
+      fullPathWithQuery = reqPath;
+    }
 
-    const rawHttpResponse =
-      parsed.cleanEvidenceText ||
-      parsed.mechanicsText ||
-      `Verified finding "${title}" on ${fullTargetUrl} (Port ${port})`;
+    // Build vulnerability-tailored HTTP Request (full URI + query + relevant attack headers/body)
+    let reqTargetLine = fullPathWithQuery;
+    let extraReqHeaders = [];
+    let reqBody = "";
+    const effectiveMethod = isXmlBody ? "POST" : method;
 
-    const curlCmd = isJsonPost
-      ? `curl -i -s -X ${method} "${fullTargetUrl}" \\\n  -H "Content-Type: ${payloadStr.trim().startsWith("<") ? "application/xml" : "application/json"}" \\\n  -d '${payloadStr.replace(/'/g, "'\\''")}'`
-      : `curl -i -s -X ${method} "${fullTargetUrl}" \\\n  -H "User-Agent: Orion-Security-Scanner"`;
+    if (tLower.includes("cors")) {
+      extraReqHeaders.push("Origin: https://orion-cors-verify.invalid");
+      extraReqHeaders.push("Sec-Fetch-Mode: cors");
+      extraReqHeaders.push("Sec-Fetch-Site: cross-site");
+    } else if (tLower.includes("bypass") && tLower.includes("header")) {
+      extraReqHeaders.push("X-Forwarded-For: 127.0.0.1");
+      extraReqHeaders.push("X-Real-IP: 127.0.0.1");
+      extraReqHeaders.push(`X-Original-URL: ${fullPathWithQuery}`);
+    } else if (isXmlBody) {
+      reqBody = payloadStr.trim().startsWith("<")
+        ? payloadStr
+        : '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE foo [<!ENTITY xxe "orion_xxe_canary">]><order><customer>&xxe;</customer></order>';
+      extraReqHeaders.push("Content-Type: application/xml");
+      extraReqHeaders.push(`Content-Length: ${reqBody.length}`);
+    } else if (isJsonPost) {
+      reqBody = payloadStr;
+      extraReqHeaders.push("Content-Type: application/json");
+      extraReqHeaders.push(`Content-Length: ${reqBody.length}`);
+    } else if (
+      effectiveMethod === "GET" &&
+      payloadStr &&
+      payloadStr !== reqPath &&
+      !fullPathWithQuery.includes("=") &&
+      (tLower.includes("sql") || tLower.includes("xss") || tLower.includes("redirect") || tLower.includes("traversal"))
+    ) {
+      const paramKey = (parsed.component || "q").replace(/[^a-zA-Z0-9_-]/g, "") || "q";
+      reqTargetLine = `${fullPathWithQuery}${fullPathWithQuery.includes("?") ? "&" : "?"}${paramKey}=${encodeURIComponent(payloadStr)}`;
+    }
 
-    const pythonPoC = isJsonPost
-      ? `import requests\n\nurl = "${fullTargetUrl}"\npayload = ${payloadStr.trim().startsWith("{") ? payloadStr : repr(payloadStr)}\nr = requests.post(url, ${payloadStr.trim().startsWith("{") ? "json=payload" : "data=payload, headers={'Content-Type': 'application/xml'}"}, timeout=10)\nprint("Status:", r.status_code)\nprint(r.text[:500])`
-      : `import requests\n\nurl = "${fullTargetUrl}"\nr = requests.get(url, timeout=10)\nprint("Status:", r.status_code)\nprint("Content-Length:", len(r.content))\nprint(r.text[:500])`;
+    const rawHttpRequest = [
+      `${effectiveMethod} ${reqTargetLine} HTTP/1.1`,
+      `Host: ${assetHost}${port !== 80 && port !== 443 ? `:${port}` : ""}`,
+      `User-Agent: Orion-Security-Scanner/2.0`,
+      `Accept: application/json, text/html, */*`,
+      `Accept-Language: en-US,en;q=0.9`,
+      ...extraReqHeaders,
+      `Connection: close`,
+    ].join("\n") + (reqBody ? `\n\n${reqBody}` : "");
+
+    const evClean = (parsed.cleanEvidenceText || "").trim();
+    const mechClean = (parsed.mechanicsText || "").trim();
+    const rawHttpResponse = [
+      `Target URL     : ${fullTargetUrl}`,
+      `Asset / Port   : ${assetHost}:${port} (${f.tool || "orion"})`,
+      `Classification : ${profile.cweId} | Severity: ${String(f.severity || "").toUpperCase()} (CVSS ${score.toFixed(1)})`,
+      `Trigger / Probe: ${payloadStr}`,
+      `─────────────────────────────────────────────────────────────────`,
+      evClean || mechClean || `Verified vulnerability evidence on ${fullTargetUrl}`,
+      evClean && mechClean && mechClean !== evClean ? `\nObserved Technical Mechanics:\n${mechClean}` : "",
+    ].filter(Boolean).join("\n");
+
+    const curlHeaderFlags = extraReqHeaders
+      .filter((h) => !h.toLowerCase().startsWith("content-length:"))
+      .map((h) => ` \\\n  -H "${h.replace(/"/g, '\\"')}"`)
+      .join("");
+    const curlTargetUrl = reqTargetLine !== fullPathWithQuery ? `${baseUrl}${reqTargetLine}` : fullTargetUrl;
+    const curlCmd = reqBody
+      ? `curl -i -s -X ${effectiveMethod} "${curlTargetUrl}"${curlHeaderFlags} \\\n  -d '${reqBody.replace(/'/g, "'\\''")}'`
+      : `curl -i -s ${tLower.includes("header") ? "-D - " : ""}-X ${effectiveMethod} "${curlTargetUrl}"${curlHeaderFlags} \\\n  -H "User-Agent: Orion-Security-Scanner/2.0"`;
+
+    const pythonPoC = tLower.includes("cors")
+      ? `import requests\n\nurl = "${curlTargetUrl}"\nhdr = {"Origin": "https://orion-cors-verify.invalid"}\nr = requests.get(url, headers=hdr, timeout=10)\nprint("Status:", r.status_code)\nprint("ACAO:", r.headers.get("Access-Control-Allow-Origin"))\nprint("ACAC:", r.headers.get("Access-Control-Allow-Credentials"))`
+      : tLower.includes("header") && !tLower.includes("bypass")
+      ? `import requests\n\nurl = "${curlTargetUrl}"\nr = requests.get(url, timeout=10)\nprint("Status:", r.status_code)\nfor h in ("Content-Security-Policy", "Strict-Transport-Security", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy"):\n    print(f"{h}: {r.headers.get(h, 'MISSING')}")`
+      : tLower.includes("redirect")
+      ? `import requests\n\nurl = "${curlTargetUrl}"\nr = requests.get(url, allow_redirects=False, timeout=10)\nprint("Status:", r.status_code)\nprint("Location:", r.headers.get("Location"))`
+      : reqBody
+      ? `import requests\n\nurl = "${curlTargetUrl}"\npayload = ${reqBody.trim().startsWith("{") ? reqBody : repr(reqBody)}\nr = requests.post(url, ${reqBody.trim().startsWith("{") ? "json=payload" : "data=payload, headers={'Content-Type': 'application/xml'}"}, timeout=10)\nprint("Status:", r.status_code)\nprint(r.text[:600])`
+      : `import requests\n\nurl = "${curlTargetUrl}"\nr = requests.get(url, timeout=10)\nprint("Status:", r.status_code, "Bytes:", len(r.content))\nprint(r.text[:600])`;
 
     const reproSteps = [
       `Target exact ${method} endpoint: ${fullTargetUrl}`,
@@ -687,6 +776,29 @@ export function FindingDetail({ id }) {
       port,
     };
   }, [f]);
+
+  useEffect(() => {
+    if (!f || !intel) return undefined;
+    setScreenContext?.({
+      kind: "finding",
+      findingId: f.id,
+      scanId: f.last_scan_id || null,
+      title: f.title,
+      severity: f.severity,
+      asset: f.asset,
+      port: f.port,
+      cve: f.cve,
+      cvssScore: intel.score,
+      vectorString: intel.vectorString,
+      cweId: intel.profile?.cweId,
+      fullTargetUrl: intel.fullTargetUrl,
+      method: intel.method,
+      description: f.description,
+      remediation: f.remediation,
+      nvdIntel: f.nvd_intel || null,
+    });
+    return () => setScreenContext?.(null);
+  }, [f, intel, setScreenContext]);
 
   if (!f) return err ? <ErrorBox error={err} /> : <Spinner />;
 
@@ -954,8 +1066,8 @@ export function FindingDetail({ id }) {
                 {[
                   { id: "request", label: "HTTP Request" },
                   { id: "response", label: "Captured Evidence" },
-                  { id: "curl", label: "cURL Command" },
-                  { id: "python", label: "Python Script" },
+                  { id: "replay", label: "cURL & Python PoC" },
+                  { id: "screenshots", label: "Screenshots (3)" },
                 ].map((fmt) => (
                   <button
                     type="button"
@@ -974,7 +1086,7 @@ export function FindingDetail({ id }) {
                 <div className="workbench-head">
                   <div className="row" style={{ gap: 8 }}>
                     <span className="pill info mono">{intel.method}</span>
-                    <span className="mono muted" style={{ fontSize: 12 }}>{intel.assetHost}{intel.reqPath}</span>
+                    <span className="mono muted" style={{ fontSize: 12 }}>{intel.fullTargetUrl}</span>
                   </div>
                   <CopyButton text={intel.rawHttpRequest} label="Copy Request" />
                 </div>
@@ -995,32 +1107,103 @@ export function FindingDetail({ id }) {
               </div>
             )}
 
-            {pocFormat === "curl" && (
-              <div className="workbench-frame">
-                <div className="workbench-head">
-                  <div className="row" style={{ gap: 8 }}>
-                    <span className="pill mono">BASH / CURL</span>
-                    <span className="muted" style={{ fontSize: 12 }}>Terminal verification command</span>
+            {pocFormat === "replay" && (
+              <div className="stack-md">
+                <div className="workbench-frame">
+                  <div className="workbench-head">
+                    <div className="row" style={{ gap: 8 }}>
+                      <span className="pill mono">BASH / CURL</span>
+                      <span className="muted" style={{ fontSize: 12 }}>Tailored terminal verification command</span>
+                    </div>
+                    <CopyButton text={intel.curlCmd} label="Copy cURL" />
                   </div>
-                  <CopyButton text={intel.curlCmd} label="Copy cURL" />
+                  <pre className="workbench-body">{intel.curlCmd}</pre>
                 </div>
-                <pre className="workbench-body">{intel.curlCmd}</pre>
+
+                <div className="workbench-frame">
+                  <div className="workbench-head">
+                    <div className="row" style={{ gap: 8 }}>
+                      <span className="pill purple mono">PYTHON 3</span>
+                      <span className="muted" style={{ fontSize: 12 }}>Vulnerability-specific verification script</span>
+                    </div>
+                    <CopyButton text={intel.pythonPoC} label="Copy Script" />
+                  </div>
+                  <pre className="workbench-body">{intel.pythonPoC}</pre>
+                </div>
               </div>
             )}
 
-            {pocFormat === "python" && (
-              <div className="workbench-frame">
-                <div className="workbench-head">
-                  <div className="row" style={{ gap: 8 }}>
-                    <span className="pill purple mono">PYTHON 3</span>
-                    <span className="muted" style={{ fontSize: 12 }}>Reproducible validation script</span>
+            {pocFormat === "screenshots" && (
+              <div>
+                <ErrorBox error={shotsErr} />
+                {shotsLoading ? (
+                  <div className="row" style={{ gap: 10, padding: 20 }}>
+                    <Spinner inline />
+                    <span className="muted" style={{ fontSize: 13 }}>
+                      Capturing live target &amp; PoC verification screenshots...
+                    </span>
                   </div>
-                  <CopyButton text={intel.pythonPoC} label="Copy Script" />
-                </div>
-                <pre className="workbench-body">{intel.pythonPoC}</pre>
+                ) : Array.isArray(shots) && shots.length > 0 ? (
+                  <div className="grid-3" style={{ gap: 14 }}>
+                    {shots.map((shot) => (
+                      <div key={shot.id} className="panel well" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div className="spread">
+                          <b style={{ fontSize: 12.5 }}>{shot.title}</b>
+                          <button
+                            type="button"
+                            className="btn small ghost"
+                            onClick={() => setZoomShot(shot)}
+                            aria-label={`Inspect ${shot.title}`}
+                          >
+                            <Icon name="eye" size={13} /> Zoom
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setZoomShot(shot)}
+                          style={{
+                            border: "1px solid var(--border2)",
+                            borderRadius: 8,
+                            overflow: "hidden",
+                            padding: 0,
+                            background: "#070B16",
+                            cursor: "zoom-in",
+                          }}
+                        >
+                          <img
+                            src={shot.data_url}
+                            alt={shot.title}
+                            style={{ width: "100%", aspectRatio: "16/9", objectFit: "cover", display: "block" }}
+                          />
+                        </button>
+                        <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.4 }}>{shot.caption}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="muted" style={{ fontSize: 13 }}>No visual proof captures available for this finding.</div>
+                )}
               </div>
             )}
           </div>
+
+          {zoomShot && (
+            <Floating title={zoomShot.title} size="wide" onClose={() => setZoomShot(null)}>
+              <div className="stack-sm">
+                <img
+                  src={zoomShot.data_url}
+                  alt={zoomShot.title}
+                  style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border2)" }}
+                />
+                <div className="spread">
+                  <span className="muted" style={{ fontSize: 12.5 }}>{zoomShot.caption}</span>
+                  <a href={zoomShot.data_url} download={`${zoomShot.id}.png`} className="btn small primary">
+                    <Icon name="download" size={13} /> Download PNG
+                  </a>
+                </div>
+              </div>
+            </Floating>
+          )}
 
           <div className="panel subtle">
             <h4 className="row" style={{ fontSize: 14, marginBottom: 12, color: "var(--accent2)" }}>
@@ -1154,6 +1337,52 @@ export function FindingDetail({ id }) {
                 </p>
               </div>
             </div>
+
+            {f.nvd_intel && (
+              <div className="panel well" style={{ marginBottom: 16 }}>
+                <div className="spread" style={{ marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <div className="faint mono" style={{ fontSize: 11 }}>{f.nvd_intel.source || "NIST NVD v2.0"}</div>
+                    <b style={{ fontSize: 15, color: "var(--accent2)" }}>
+                      {f.nvd_intel.cve_id || f.nvd_intel.cwe_id || "Authoritative Threat Advisory"}
+                    </b>
+                  </div>
+                  <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                    {f.nvd_intel.cvss_score != null && (
+                      <span className="pill warn mono">CVSS {Number(f.nvd_intel.cvss_score).toFixed(1)}</span>
+                    )}
+                    <span className={"pill " + (f.nvd_intel.kev_listed ? "critical" : "ok")}>
+                      {f.nvd_intel.kev_listed ? "CISA KEV: Actively Exploited" : "Not in CISA KEV"}
+                    </span>
+                    {f.nvd_intel.epss_score != null && (
+                      <span className="pill info mono">EPSS {f.nvd_intel.epss_score}%</span>
+                    )}
+                  </div>
+                </div>
+                {f.nvd_intel.cvss_vector && (
+                  <div className="mono faint" style={{ fontSize: 11.5, marginBottom: 8 }}>
+                    Vector: <span style={{ color: "var(--text)" }}>{f.nvd_intel.cvss_vector}</span>
+                  </div>
+                )}
+                {f.nvd_intel.description && (
+                  <p className="body-secondary" style={{ fontSize: 12.5, margin: "0 0 10px", lineHeight: 1.5 }}>
+                    {f.nvd_intel.description}
+                  </p>
+                )}
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  {f.nvd_intel.nvd_url && (
+                    <a href={f.nvd_intel.nvd_url} target="_blank" rel="noreferrer" className="btn small">
+                      <Icon name="external" size={12} /> View in NIST NVD
+                    </a>
+                  )}
+                  {(f.nvd_intel.references || []).slice(0, 3).map((ref, idx) => (
+                    <a key={idx} href={ref.url} target="_blank" rel="noreferrer" className="btn small ghost">
+                      <Icon name="external" size={12} /> {ref.url.replace(/^https?:\/\//, "").split("/")[0]}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="faint mono" style={{ fontSize: 11, marginBottom: 8 }}>EXTERNAL AUTHORITATIVE SPECIFICATIONS</div>
             <div className="ref-links-grid">
