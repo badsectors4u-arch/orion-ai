@@ -23,6 +23,13 @@ __pycache__/
 Thumbs.db
 .agents/
 yehia_store_design_playbook.md
+ORION_PRESENTATION_STUDY_GUIDE.html
+ORION_PRESENTATION_STUDY_GUIDE.md
+ORION_DEPI_INFOGRAPHIC.html
+ORION_DEPI_INFOGRAPHIC.pdf
+ORION_DEPI_INFOGRAPHIC.png
+member_5_qa_docs_guide.md
+vulnerable_test_targets.md
 test-results/
 playwright-report/
 # Local data and binaries
