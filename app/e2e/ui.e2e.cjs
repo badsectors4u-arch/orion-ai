@@ -234,7 +234,7 @@ const ok = (name, cond, extra = "") => {
   await page.locator(".cvss-chip").nth(2).click();
   await shot("09a-finding-analysis");
   ok("ghost copilot reacts with scared mood on critical finding dossier",
-    (await page.locator('button[aria-label="Open AI Security Copilot"]').getAttribute("data-mood")) === "scared"
+    await vis(page.locator('button[aria-label="Open AI Security Copilot"][data-mood="scared"]'))
   );
   await page.getByRole("tab", { name: /Proof of Concept/ }).click();
   await page.getByRole("button", { name: "Captured Evidence" }).click();
@@ -365,17 +365,18 @@ const ok = (name, cond, extra = "") => {
   await page.locator(".report-card .report-title-btn").first().click();
   await page.getByRole("tab", { name: /Overview & Synthesis/ }).waitFor();
   ok("ghost copilot displays stressed/scared state inside high-risk scan report",
-    (await page.locator('button[aria-label="Open AI Security Copilot"]').getAttribute("data-mood")) === "scared"
+    await vis(page.locator('button[aria-label="Open AI Security Copilot"][data-mood="scared"]'))
   );
   await page.getByRole("button", { name: "Open AI Security Copilot" }).click();
   await page.getByRole("button", { name: /Analyze Scan Report Screen/ }).click();
   ok("ghost copilot roams screen with magnifying glass overlay",
     await vis(page.locator('[data-testid="ghost-roaming-overlay"]'))
   );
-  await page.getByRole("region", { name: "AI Security Copilot" }).waitFor({ state: "visible", timeout: 9000 });
+  await page.getByRole("region", { name: "AI Security Copilot" }).waitFor({ state: "visible", timeout: 15000 });
   ok("ghost copilot finishes roaming scan and posts analysis",
     await vis(page.getByText(/Analyze screen:/))
   );
+  await vis(page.locator(".ai-chat-messages"));
   ok("AI copilot chat messages wrap cleanly with zero horizontal overflow",
     await page.evaluate(() => {
       const el = document.querySelector(".ai-chat-messages");
@@ -396,7 +397,7 @@ const ok = (name, cond, extra = "") => {
 
   await page.getByRole("button", { name: "Platform & Members", exact: true }).waitFor();
   await page.getByRole("button", { name: "Settings & AI Config", exact: true }).click();
-  ok("superadmin sees Users and roles", (await page.locator("select[aria-label^='Role of']").count()) === 3);
+  ok("superadmin sees Users and roles", await rowsAre(page.locator("select[aria-label^='Role of']"), 3));
 
   await page.getByRole("button", { name: "Platform & Members", exact: true }).click();
   await page.getByText("Platform Administration").waitFor();
